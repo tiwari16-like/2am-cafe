@@ -420,11 +420,10 @@
   }
 
   async function tryVerifySavedHostToken() {
+    if (!wantsHost) return; // Plain "/" URL always loads as Guest view (even in owner's browser)
     if (!hostToken) {
-      if (wantsHost) {
-        setAvatarModalOpen(false);
-        setHostLoginOpen(true);
-      }
+      setAvatarModalOpen(false);
+      setHostLoginOpen(true);
       return;
     }
     try {
@@ -436,13 +435,11 @@
       } else {
         hostToken = '';
         localStorage.removeItem('2am_host_token');
-        if (wantsHost) {
-          setAvatarModalOpen(false);
-          setHostLoginOpen(true);
-        }
+        setAvatarModalOpen(false);
+        setHostLoginOpen(true);
       }
     } catch (_e) {
-      if (wantsHost) setHostLoginOpen(true);
+      setHostLoginOpen(true);
     }
   }
 
@@ -500,8 +497,8 @@
     });
   });
 
-  // Guests always see the Avatar Creator; Owner mode only unlocks after server passcode check!
-  if (!wantsHost && !hostToken) {
+  // Guests always see the Avatar Creator; Owner mode only opens on ?host=true or Ctrl+Shift+H!
+  if (!wantsHost) {
     setAvatarModalOpen(true);
   }
   tryVerifySavedHostToken();
