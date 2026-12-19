@@ -1537,6 +1537,156 @@ body {
   background: var(--lantern-glow);
 }
 
+/* -------------------------------------------------------------------------
+ * Coffee & Desserts Menu Panel (Minecraft / Pixel Icons)
+ * ------------------------------------------------------------------------- */
+#menu-panel {
+  position: fixed;
+  top: 66px;
+  left: 14px;
+  width: 340px;
+  max-height: calc(100vh - 120px);
+  display: flex;
+  flex-direction: column;
+  background: var(--indigo-panel);
+  border: 2px solid var(--indigo-border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  z-index: 25;
+}
+
+#menu-panel.collapsed {
+  display: none;
+}
+
+.menu-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 10px;
+  overflow-y: auto;
+}
+
+.menu-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 5px;
+  padding: 8px;
+  background: #120f26;
+  border: 1px solid var(--indigo-border);
+}
+
+.menu-card canvas {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  background: #1d183b;
+  border: 1px solid #352e61;
+  padding: 4px;
+}
+
+.menu-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--soft-cream);
+}
+
+.menu-cat {
+  font-size: 10px;
+  color: var(--lotus-pink);
+  text-transform: uppercase;
+}
+
+.menu-order-btn {
+  width: 100%;
+  background: #2b2354;
+  color: var(--lantern-glow);
+  border: 1px solid var(--lantern-orange);
+  font-family: 'Pixelify Sans', monospace;
+  font-size: 11px;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.menu-order-btn:hover {
+  background: var(--lantern-orange);
+  color: #17142e;
+}
+
+/* -------------------------------------------------------------------------
+ * Floating Ambience Layer Panel
+ * ------------------------------------------------------------------------- */
+.ambience-panel {
+  position: fixed;
+  top: 66px;
+  right: 14px;
+  width: 260px;
+  background: var(--indigo-panel);
+  border: 2px solid var(--indigo-border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  z-index: 28;
+}
+
+.ambience-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 10px 10px 4px;
+}
+
+.amb-btn {
+  background: #120f26;
+  color: var(--soft-cream);
+  border: 1px solid var(--indigo-border);
+  font-family: 'Pixelify Sans', monospace;
+  font-size: 11px;
+  padding: 8px 6px;
+  cursor: pointer;
+}
+
+.amb-btn.active {
+  background: #234d3d;
+  color: #d8ffea;
+  border-color: var(--ok-green);
+}
+
+/* Guest sticky note hint & Host actions */
+.notes-guest-hint {
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted-cream);
+  border-top: 1px solid var(--indigo-border);
+  background: rgba(17, 15, 36, 0.7);
+}
+
+.host-actions-row {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.host-mini-btn {
+  background: #262147;
+  color: var(--soft-cream);
+  border: 1px solid var(--indigo-border);
+  font-family: 'Pixelify Sans', monospace;
+  font-size: 10px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.host-mini-btn.danger {
+  border-color: #d94f3d;
+  color: #ffaaa0;
+}
+
+.host-mini-btn.screen {
+  border-color: var(--lantern-orange);
+  color: var(--lantern-glow);
+}
+
 .hidden {
   display: none !important;
 }

@@ -79,7 +79,9 @@ const VALID_DESKS = [
   'Library Desk #7',
   'Tatami Study #8',
   'Pondside Desk #9',
-  'Lantern Desk #10'
+  'Lantern Desk #10',
+  'Garden Desk #11',
+  'Veranda Desk #12'
 ];
 
 const MEMBERSHIP_TIERS = [
@@ -144,61 +146,32 @@ function createDefaultStore() {
     unlockedDecor: [],
     placedDecor: [null, null, null],
     studentStats: {
-      Gauri: { coffees: 2, tasksDone: 1 },
-      Divya: { coffees: 1, tasksDone: 1 },
-      Yuri: { coffees: 1, tasksDone: 1 },
-      Michael: { coffees: 1, tasksDone: 1 },
-      JJ: { coffees: 1, tasksDone: 1 }
+      Gouri: { coffees: 2, tasksDone: 1 }
     },
-    friendAvatars: [
-      {
-        id: 'buddy-divya',
-        name: 'Divya',
-        seatName: 'Window Desk #2',
-        avatar: { preset: 'avatar3', outfitVibe: 'original', accessory: 'none' }
-      },
-      {
-        id: 'buddy-yuri',
-        name: 'Yuri',
-        seatName: 'Bookshelf Sofa',
-        avatar: { preset: 'avatar2', outfitVibe: 'original', accessory: 'none' }
-      },
-      {
-        id: 'buddy-michael',
-        name: 'Michael',
-        seatName: 'Library Desk #6',
-        avatar: { preset: 'avatar4', outfitVibe: 'original', accessory: 'none' }
-      },
-      {
-        id: 'buddy-jj',
-        name: 'JJ',
-        seatName: 'Pondside Desk #9',
-        avatar: { preset: 'avatar5', outfitVibe: 'original', accessory: 'none' }
-      }
-    ],
+    friendAvatars: [],
     mentors: [
-      { id: 'm-striver', name: 'Take You Forward (Striver)', topic: 'Programming & DSA', votes: 12, addedBy: 'Gauri', rank: 1 },
-      { id: 'm-gatesmashers', name: 'Gate Smashers', topic: 'Theory of Computation', votes: 11, addedBy: 'Gauri', rank: 2 },
-      { id: 'm-abdul', name: 'Abdul Bari', topic: 'Algorithms', votes: 10, addedBy: 'Gauri', rank: 3 },
-      { id: 'm-cwh', name: 'CodeWithHarry', topic: 'Programming & DSA', votes: 9, addedBy: 'Gauri', rank: 4 },
-      { id: 'm-fcc', name: 'FreeCodeCamp', topic: 'Deployment & Edge', votes: 8, addedBy: 'Gauri', rank: 5 },
-      { id: 'm-apna', name: 'Apna College', topic: 'Programming & DSA', votes: 7, addedBy: 'Gauri', rank: 6 },
-      { id: 'm-hackertube', name: 'HackerTube (Long-Form CS)', topic: 'Theory of Computation', votes: 6, addedBy: 'Gauri', rank: 7 }
+      { id: 'm-striver', name: 'Take You Forward (Striver)', topic: 'Programming & DSA', votes: 12, addedBy: 'Gouri', rank: 1 },
+      { id: 'm-gatesmashers', name: 'Gate Smashers', topic: 'Theory of Computation', votes: 11, addedBy: 'Gouri', rank: 2 },
+      { id: 'm-abdul', name: 'Abdul Bari', topic: 'Algorithms', votes: 10, addedBy: 'Gouri', rank: 3 },
+      { id: 'm-cwh', name: 'CodeWithHarry', topic: 'Programming & DSA', votes: 9, addedBy: 'Gouri', rank: 4 },
+      { id: 'm-fcc', name: 'FreeCodeCamp', topic: 'Deployment & Edge', votes: 8, addedBy: 'Gouri', rank: 5 },
+      { id: 'm-apna', name: 'Apna College', topic: 'Programming & DSA', votes: 7, addedBy: 'Gouri', rank: 6 },
+      { id: 'm-hackertube', name: 'HackerTube (Long-Form CS)', topic: 'Theory of Computation', votes: 6, addedBy: 'Gouri', rank: 7 }
     ],
     projects: [
-      { id: 'p-2am', name: '2 A.M. 3D Study Cafe', stack: 'Three.js + Socket.IO', author: 'Gauri', votes: 5 },
-      { id: 'p-queryviz', name: 'SQL Query Visualizer', stack: 'Node.js + SQLite', author: 'Gauri', votes: 2 }
+      { id: 'p-2am', name: '2 A.M. 3D Study Cafe', stack: 'Three.js + Socket.IO', author: 'Gouri', votes: 5 },
+      { id: 'p-queryviz', name: 'SQL Query Visualizer', stack: 'Node.js + SQLite', author: 'Gouri', votes: 2 }
     ],
     bigScreen: {
       mode: 'message', // 'message' | 'leaderboard'
       leaderboardTab: 'mentors',
-      message: 'Welcome to 2 A.M. Cafe! Ask Gauri anything or join the Group Study Table ☕'
+      message: 'Welcome to 2 A.M. Cafe! Ask Gouri anything or join the Group Study Table ☕'
     },
     notes: [
       {
         id: crypto.randomUUID(),
         deskName: 'Window Desk #1',
-        author: 'Gauri',
+        author: 'Gouri',
         topic: 'Theory of Computation',
         title: 'TOC Long-Form Study Guide (HackerTube)',
         content: 'Watch deep long-form lectures (no shorts!) on DFA, NFA, Context-Free Grammars & Turing Machines. Pair with Gate Smashers TOC playlist.',
@@ -207,7 +180,7 @@ function createDefaultStore() {
       {
         id: crypto.randomUUID(),
         deskName: 'Library Desk #6',
-        author: 'Gauri',
+        author: 'Gouri',
         topic: 'Programming & DSA',
         title: 'BFS vs DFS Cheat Sheet',
         content: 'Use BFS for shortest path in unweighted graphs (queue). Use DFS for cycle detection & topological sort (recursion/stack).',
@@ -348,7 +321,7 @@ function buildLeaderboards(data) {
   return { students, topics, mentors, projects };
 }
 
-function buildPublicState(data) {
+function buildPublicState(data, includePrivateNotes = false) {
   const { tier, nextTier } = getTierInfo(data.totalCoffees);
   return {
     totalCoffees: data.totalCoffees,
@@ -359,8 +332,9 @@ function buildPublicState(data) {
     placedDecor: data.placedDecor,
     desks: VALID_DESKS,
     decorCatalog: DECOR_CATALOG,
-    friendAvatars: data.friendAvatars,
-    notes: data.notes,
+    friendAvatars: [],
+    notesCount: (data.notes || []).length,
+    notes: includePrivateNotes ? data.notes : [],
     bigScreen: data.bigScreen,
     leaderboards: buildLeaderboards(data),
     tier,
@@ -372,8 +346,8 @@ function buildPublicState(data) {
   };
 }
 
-function getState() {
-  return buildPublicState(readStore());
+function getState(includePrivateNotes = false) {
+  return buildPublicState(readStore(), includePrivateNotes);
 }
 
 function addTask(title, topic) {
@@ -402,7 +376,7 @@ function addTask(title, topic) {
 function creditStudent(data, studentName, addTaskCount = 0) {
   const cleanName = typeof studentName === 'string' && studentName.trim()
     ? studentName.trim().slice(0, 18)
-    : 'Gauri';
+    : 'Gouri';
   if (!data.studentStats || typeof data.studentStats !== 'object') {
     data.studentStats = {};
   }
@@ -412,7 +386,7 @@ function creditStudent(data, studentName, addTaskCount = 0) {
   data.studentStats[cleanName] = cur;
 }
 
-function completeTask(taskId, studentName = 'Gauri') {
+function completeTask(taskId, studentName = 'Gouri') {
   const data = readStore();
   const task = data.tasks.find((t) => t.id === taskId);
   if (!task) {
@@ -452,7 +426,7 @@ function deleteTask(taskId) {
   return { state: buildPublicState(data) };
 }
 
-function claimWelcomeCoffee(studentName = 'Gauri') {
+function claimWelcomeCoffee(studentName = 'Gouri') {
   const data = readStore();
   if (data.claimedWelcomeCoffee) {
     return { state: buildPublicState(data), newlyAwarded: false, unlockedTier: null };

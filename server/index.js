@@ -25,7 +25,7 @@ const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
 // Private Owner / Host passcode (set HOST_KEY in Render/Railway environment variables!)
-const HOST_KEY = process.env.HOST_KEY || 'gauri-2am-owner';
+const HOST_KEY = process.env.HOST_KEY || 'gouri-2am-owner';
 const hostSessions = new Set(); // active verified host bearer tokens
 const hostSockets = new Set();  // verified host socket IDs
 
@@ -62,8 +62,9 @@ app.get('/health', (_req, res) => {
 // ---------------------------------------------------------------------------
 // Phase 3 & 4 REST API: Tasks, Coffee Badges, Tiers, Desk & Shop
 // ---------------------------------------------------------------------------
-app.get('/api/state', (_req, res) => {
-  res.json(store.getState());
+app.get('/api/state', (req, res) => {
+  const isHost = isValidHostToken(getHostTokenFromReq(req));
+  res.json(store.getState(isHost));
 });
 
 app.post('/api/tasks', (req, res) => {
@@ -127,26 +128,49 @@ app.post('/api/desk/equip', (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Phase 7 REST API: Desk Note Sharing (broadcasts live over Socket.IO)
+// Phase 7 REST API: Sticky Notes (ONLY Host Gouri can read & delete!)
 // ---------------------------------------------------------------------------
+app.get('/api/notes', (req, res) => {
+  if (!isValidHostToken(getHostTokenFromReq(req))) {
+    return res.status(403).json({ error: 'Only Gouri (Host) can read sticky notes.' });
+  }
+  return res.json({ notes: store.getState(true).notes });
+});
+
 app.post('/api/notes', (req, res) => {
   const result = store.addNote(req.body || {});
   if (result.error) {
     return res.status(400).json({ error: result.error });
   }
-  io.emit('notes:updated', result.state.notes);
+  const isHost = isValidHostToken(getHostTokenFromReq(req));
+  const fullNotes = store.getState(true).notes;
+  hostSockets.forEach((sid) => {
+    io.to(sid).emit('notes:updated', fullNotes);
+  });
+  io.emit('notes:count', fullNotes.length);
   io.emit('leaderboards:updated', result.state.leaderboards);
-  return res.status(201).json(result);
+  logActivity(`📝 New sticky note from ${result.note.author} at ${result.note.deskName}: "${result.note.title}"`);
+  return res.status(201).json({
+    note: result.note,
+    state: isHost ? store.getState(true) : store.getState(false)
+  });
 });
 
 app.delete('/api/notes/:id', (req, res) => {
+  if (!isValidHostToken(getHostTokenFromReq(req))) {
+    return res.status(403).json({ error: 'Only Gouri (Host) can remove sticky notes.' });
+  }
   const result = store.deleteNote(req.params.id);
   if (result.error) {
     return res.status(404).json({ error: result.error });
   }
-  io.emit('notes:updated', result.state.notes);
+  const fullNotes = store.getState(true).notes;
+  hostSockets.forEach((sid) => {
+    io.to(sid).emit('notes:updated', fullNotes);
+  });
+  io.emit('notes:count', fullNotes.length);
   io.emit('leaderboards:updated', result.state.leaderboards);
-  return res.json(result);
+  return res.json({ state: store.getState(true) });
 });
 
 // ---------------------------------------------------------------------------
@@ -246,12 +270,42 @@ app.get('/api/host/overview', (req, res) => {
   if (!isValidHostToken(token)) {
     return res.status(403).json({ error: 'Owner login required.' });
   }
+  const fullState = store.getState(true);
   res.json({
     online: players.size,
     players: Array.from(players.values()),
     activity: recentActivity,
-    bigScreen: store.getState().bigScreen
+    notes: fullState.notes,
+    bigScreen: fullState.bigScreen
   });
+});
+
+// Host-only: Remove a student from the virtual cafe
+app.post('/api/host/remove-player', (req, res) => {
+  const token = getHostTokenFromReq(req);
+  if (!isValidHostToken(token)) {
+    return res.status(403).json({ error: 'Owner login required.' });
+  }
+  const targetId = typeof req.body?.playerId === 'string' ? req.body.playerId : '';
+  const target = players.get(targetId);
+  if (!target) {
+    return res.status(404).json({ error: 'Student not found online.' });
+  }
+  if (target.isHost) {
+    return res.status(403).json({ error: 'Host has full immunity!' });
+  }
+  const targetSocket = io.sockets.sockets.get(targetId);
+  if (targetSocket) {
+    targetSocket.emit('host:removed', {
+      reason: req.body?.reason || 'Gouri (Host) removed you from the cafe.'
+    });
+    setTimeout(() => targetSocket.disconnect(true), 120);
+  }
+  players.delete(targetId);
+  io.emit('player:left', { id: targetId });
+  io.emit('players:count', players.size);
+  logActivity(`🚫 Gouri (Host) removed ${target.name} from the cafe.`);
+  return res.json({ ok: true, removedName: target.name });
 });
 
 // ---------------------------------------------------------------------------
@@ -314,9 +368,15 @@ io.on('connection', (socket) => {
 
     const player = {
       id: socket.id,
-      name: verifiedHost ? 'Gauri' : name,
+      name: verifiedHost ? 'Gouri' : name,
       avatar: verifiedHost ? { preset: 'gauri', outfitVibe: 'original', accessory: 'none' } : avatar,
       isHost: verifiedHost,
+      branch: typeof payload?.branch === 'string' ? payload.branch.slice(0, 20) : 'CSE',
+      mode: typeof payload?.mode === 'string' ? payload.mode.slice(0, 24) : 'Studying',
+      topic: typeof payload?.topic === 'string' ? payload.topic.slice(0, 32) : 'Programming & DSA',
+      ownedDesk: typeof payload?.ownedDesk === 'string' ? payload.ownedDesk.slice(0, 32) : null,
+      placedDecor: Array.isArray(payload?.placedDecor) ? payload.placedDecor.slice(0, 3) : [null, null, null],
+      isWet: false,
       x: verifiedHost ? 120 : 196,
       y: verifiedHost ? 88 : 138,
       facing: 'down',
@@ -349,9 +409,96 @@ io.on('connection', (socket) => {
     const existing = players.get(targetId);
     if (!existing) return;
 
-    existing.name = sanitizeName(payload?.name);
+    // Only Host can update another player's profile
+    if (targetId !== socket.id && !hostSockets.has(socket.id)) return;
+
+    existing.name = existing.isHost ? 'Gouri' : sanitizeName(payload?.name);
     existing.avatar = sanitizeAvatar(payload?.avatar);
-    io.emit('player:updated', existing);
+    if (typeof payload?.branch === 'string') existing.branch = payload.branch.slice(0, 20);
+    if (typeof payload?.mode === 'string') existing.mode = payload.mode.slice(0, 24);
+    if (typeof payload?.topic === 'string') existing.topic = payload.topic.slice(0, 32);
+    if (typeof payload?.ownedDesk === 'string' || payload?.ownedDesk === null) {
+      existing.ownedDesk = payload.ownedDesk;
+    }
+    if (Array.isArray(payload?.placedDecor)) {
+      existing.placedDecor = payload.placedDecor.slice(0, 3);
+    }
+    io.emit('player:updated', { ...existing, typingDraft: '' });
+    logActivity(`${existing.name} updated status → ${existing.mode} (${existing.topic})`);
+  });
+
+  // Sync student desk decorations live so everyone sees items placed on tables!
+  socket.on('player:desk:sync', (payload) => {
+    const existing = players.get(socket.id);
+    if (!existing) return;
+    existing.ownedDesk = typeof payload?.ownedDesk === 'string' ? payload.ownedDesk.slice(0, 32) : null;
+    existing.placedDecor = Array.isArray(payload?.placedDecor) ? payload.placedDecor.slice(0, 3) : [null, null, null];
+    io.emit('player:desk:synced', {
+      id: socket.id,
+      name: existing.name,
+      ownedDesk: existing.ownedDesk,
+      placedDecor: existing.placedDecor
+    });
+  });
+
+  // Fun interaction: Toss a bothering student into the koi pond! (Host Gouri has immunity!)
+  socket.on('player:pond:toss', (payload) => {
+    const tosser = players.get(socket.id);
+    const target = players.get(payload?.targetId);
+    if (!tosser || !target || tosser.id === target.id) return;
+
+    if (target.isHost) {
+      socket.emit('toast:notice', { message: 'Gouri (Host) has full immunity — cannot toss the owner! 👑' });
+      return;
+    }
+
+    target.isWet = true;
+    target.isSitting = false;
+    target.activeDeskName = null;
+    io.emit('player:tossed', {
+      fromId: tosser.id,
+      fromName: tosser.name,
+      targetId: target.id,
+      targetName: target.name
+    });
+    logActivity(`💦 ${tosser.name} tossed ${target.name} into the koi pond!`);
+    setTimeout(() => {
+      const cur = players.get(target.id);
+      if (cur) cur.isWet = false;
+    }, 12000);
+  });
+
+  // Help / Call ping between students ("Ask something / Need help!")
+  socket.on('player:help:ping', (payload) => {
+    const sender = players.get(socket.id);
+    if (!sender) return;
+    const msg = typeof payload?.message === 'string' && payload.message.trim()
+      ? payload.message.trim().slice(0, 90)
+      : `Hey! I need help with ${sender.topic || 'studying'}!`;
+    const targetId = typeof payload?.targetId === 'string' ? payload.targetId : null;
+    const event = {
+      fromId: sender.id,
+      fromName: sender.name,
+      topic: sender.topic,
+      message: msg,
+      targetId
+    };
+    if (targetId && players.has(targetId)) {
+      io.to(targetId).emit('player:help:ping', event);
+      hostSockets.forEach((sid) => io.to(sid).emit('player:help:ping', event));
+    } else {
+      io.emit('player:help:ping', event);
+    }
+    logActivity(`🙋 ${sender.name} called for help: "${msg}"`);
+  });
+
+  // Cafe Menu orders (Coffee & Desserts)
+  socket.on('menu:order', (payload) => {
+    const sender = players.get(socket.id);
+    const name = sender?.name || 'Guest';
+    const itemName = typeof payload?.itemName === 'string' ? payload.itemName.slice(0, 40) : 'Latte';
+    io.emit('menu:ordered', { name, itemName });
+    logActivity(`🍰 ${name} ordered ${itemName} from the cafe menu!`);
   });
 
   socket.on('player:move', (payload) => {
@@ -396,11 +543,16 @@ io.on('connection', (socket) => {
     });
   });
 
-  // Phase 6: Joke Kick between avatars
+  // Phase 6: Joke Kick between avatars (Host Gouri has immunity!)
   socket.on('player:kick', (payload) => {
     const kicker = players.get(socket.id);
     const target = players.get(payload?.targetId);
     if (!kicker || !target || kicker.id === target.id) return;
+
+    if (target.isHost) {
+      socket.emit('toast:notice', { message: 'Gouri (Host) has full immunity — cannot kick the owner! 👑' });
+      return;
+    }
 
     const rawDx = target.x - kicker.x;
     const rawDy = target.y - kicker.y;

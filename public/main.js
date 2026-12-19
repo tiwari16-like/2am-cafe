@@ -32,7 +32,16 @@
   const btnOverview = document.getElementById('btn-overview');
   const btnBounds = document.getElementById('btn-bounds');
   const btnKick = document.getElementById('btn-kick');
+  const btnPondToss = document.getElementById('btn-pond-toss');
+  const btnHelpPing = document.getElementById('btn-help-ping');
   const btnNightMode = document.getElementById('btn-night-mode');
+  const btnAmbienceToggle = document.getElementById('btn-ambience-toggle');
+  const ambiencePanel = document.getElementById('ambience-panel');
+  const btnAmbienceClose = document.getElementById('btn-ambience-close');
+  const btnMenuToggle = document.getElementById('btn-menu-toggle');
+  const btnMenuMin = document.getElementById('btn-menu-min');
+  const menuPanel = document.getElementById('menu-panel');
+  const menuGrid = document.getElementById('menu-grid');
   const musicSelect = document.getElementById('music-select');
   const btnGroupStudy = document.getElementById('btn-group-study');
   const btnHostToggle = document.getElementById('btn-host-toggle');
@@ -58,6 +67,7 @@
   const btnScreenSend = document.getElementById('btn-screen-send');
   const hostScreenTab = document.getElementById('host-screen-tab');
   const hostStudentsList = document.getElementById('host-students-list');
+  const hostNotesList = document.getElementById('host-notes-list');
   const hostActivityList = document.getElementById('host-activity-list');
   const btnTasksToggle = document.getElementById('btn-tasks-toggle');
   const btnTasksMin = document.getElementById('btn-tasks-min');
@@ -91,6 +101,9 @@
   const noteContent = document.getElementById('note-content');
   const noteFilterDesk = document.getElementById('note-filter-desk');
   const notesList = document.getElementById('notes-list');
+  const notesGuestHint = document.getElementById('notes-guest-hint');
+  const notesHostSection = document.getElementById('notes-host-section');
+  const notesPanelTitle = document.getElementById('notes-panel-title');
   const hudBalanceCount = document.getElementById('hud-balance-count');
   const shopBalance = document.getElementById('shop-balance');
   const shopTotal = document.getElementById('shop-total');
@@ -125,14 +138,13 @@
   const chatInput = document.getElementById('chat-input');
   const chatHeaderLabel = chatPanel.querySelector('.panel-header span');
 
-  // Avatar Customizer Modal Elements
+  // Simplified Avatar Join Modal Elements (No buddy dropdown or seat picker)
   const avatarModal = document.getElementById('avatar-modal');
-  const avatarTarget = document.getElementById('avatar-target');
   const avatarPreview = document.getElementById('avatar-preview');
   const avatarNameInput = document.getElementById('avatar-name');
-  const buddySeatWrap = document.getElementById('buddy-seat-wrap');
-  const buddySeatSelect = document.getElementById('buddy-seat');
-  const btnBuddyDelete = document.getElementById('btn-buddy-delete');
+  const optBranch = document.getElementById('opt-branch');
+  const optMode = document.getElementById('opt-mode');
+  const optTopic = document.getElementById('opt-topic');
   const btnAvatarClose = document.getElementById('btn-avatar-close');
   const btnAvatarRandom = document.getElementById('btn-avatar-random');
   const btnAvatarEnter = document.getElementById('btn-avatar-enter');
@@ -154,7 +166,7 @@
   let toastTimer = null;
 
   // ---------------------------------------------------------------------------
-  // Phase 5: Load Saved Player Profile & Custom Avatar Builder Controls
+  // Load Saved Player Profile & Simplified Avatar Builder Controls
   // ---------------------------------------------------------------------------
   function loadSavedProfile() {
     try {
@@ -167,8 +179,11 @@
       // ignore storage errors
     }
     return {
-      name: 'Gauri',
-      avatar: { preset: 'gauri' }
+      name: 'Student',
+      branch: 'CSE',
+      mode: 'Deep Study',
+      topic: 'DSA',
+      avatar: { preset: 'avatar3', outfitVibe: 'original', accessory: 'none' }
     };
   }
 
@@ -177,24 +192,28 @@
   let onlinePlayersCache = [];
   window.CAFE_PROFILE = currentProfile;
 
-  const SEAT_NAMES = [
-    'Window Desk #1', 'Window Desk #2', 'Window Desk #3',
-    'Center Desk #4', 'Center Desk #5', 'Library Desk #6',
-    'Library Desk #7', 'Tatami Study #8', 'Pondside Desk #9',
-    'Lantern Desk #10', 'Bookshelf Sofa', 'Waiting Sofa', 'Garden Lounge Sofa'
-  ];
-
   function populateSelect(selectEl, items) {
+    if (!selectEl) return;
     selectEl.innerHTML = '';
     items.forEach((item) => {
       const opt = document.createElement('option');
-      opt.value = item.id;
-      opt.textContent = item.label;
+      if (typeof item === 'string') {
+        opt.value = item;
+        opt.textContent = item;
+      } else {
+        opt.value = item.id;
+        opt.textContent = item.label;
+      }
       selectEl.appendChild(opt);
     });
   }
 
-  populateSelect(optPreset, window.AvatarBuilder.PRESETS);
+  // Avatar inspo presets (excluding owner preset 'gauri' for guest selector)
+  const inspoPresets = window.AvatarBuilder.PRESETS.filter((p) => p.id !== 'gauri');
+  populateSelect(optPreset, inspoPresets);
+  populateSelect(optBranch, window.CAFE_CONFIG.BRANCHES || ['CSE', 'IT', 'ECE', 'AI/ML', 'Other']);
+  populateSelect(optMode, window.CAFE_CONFIG.MODES || ['Deep Study', 'Debugging', 'Revision', 'Group Study', 'Chilling']);
+  populateSelect(optTopic, window.CAFE_CONFIG.TOPICS || ['DSA', 'DBMS', 'OS', 'Networks']);
   populateSelect(optOutfitVibe, window.AvatarBuilder.OUTFIT_VIBES);
   populateSelect(optPresetAcc, window.AvatarBuilder.ACCESSORIES);
   populateSelect(optHairStyle, window.AvatarBuilder.HAIR_STYLES);
@@ -204,86 +223,13 @@
   populateSelect(optPantsColor, window.AvatarBuilder.PANTS_COLORS);
   populateSelect(optAccessory, window.AvatarBuilder.ACCESSORIES);
 
-  buddySeatSelect.innerHTML = '';
-  SEAT_NAMES.forEach((name) => {
-    const opt = document.createElement('option');
-    opt.value = name;
-    opt.textContent = name;
-    buddySeatSelect.appendChild(opt);
-  });
-
-  function populateAvatarTargetDropdown(selectedValue = 'self') {
-    avatarTarget.innerHTML = '';
-
-    const selfOpt = document.createElement('option');
-    selfOpt.value = 'self';
-    selfOpt.textContent = `My Avatar (${currentProfile.name})`;
-    avatarTarget.appendChild(selfOpt);
-
-    const newBuddyOpt = document.createElement('option');
-    newBuddyOpt.value = 'new-buddy';
-    newBuddyOpt.textContent = '+ Add New Friend Avatar (Cafe Buddy)';
-    avatarTarget.appendChild(newBuddyOpt);
-
-    const buddies = cafeState?.friendAvatars || [];
-    buddies.forEach((b) => {
-      const opt = document.createElement('option');
-      opt.value = `buddy:${b.id}`;
-      opt.textContent = `Friend Buddy: ${b.name} (${b.seatName})`;
-      avatarTarget.appendChild(opt);
-    });
-
-    onlinePlayersCache.forEach((p) => {
-      if (!p || p.id === mySocketId) return;
-      const opt = document.createElement('option');
-      opt.value = `online:${p.id}`;
-      opt.textContent = `Online Friend: ${p.name}`;
-      avatarTarget.appendChild(opt);
-    });
-
-    const exists = Array.from(avatarTarget.options).some((o) => o.value === selectedValue);
-    avatarTarget.value = exists ? selectedValue : 'self';
-  }
-
-  function loadDraftForTarget(targetVal) {
-    const isBuddyMode = targetVal === 'new-buddy' || targetVal.startsWith('buddy:');
-    buddySeatWrap.classList.toggle('hidden', !isBuddyMode);
-    btnBuddyDelete.classList.toggle('hidden', !targetVal.startsWith('buddy:'));
-
-    if (targetVal === 'self') {
-      draftProfile = JSON.parse(JSON.stringify(currentProfile));
-    } else if (targetVal === 'new-buddy') {
-      draftProfile = {
-        name: 'Aarav',
-        seatName: 'Window Desk #2',
-        avatar: window.AvatarBuilder.randomConfig()
-      };
-      buddySeatSelect.value = draftProfile.seatName;
-    } else if (targetVal.startsWith('buddy:')) {
-      const id = targetVal.slice(6);
-      const found = (cafeState?.friendAvatars || []).find((b) => b.id === id);
-      if (found) {
-        draftProfile = JSON.parse(JSON.stringify(found));
-        buddySeatSelect.value = found.seatName || SEAT_NAMES[1];
-      }
-    } else if (targetVal.startsWith('online:')) {
-      const id = targetVal.slice(7);
-      const found = onlinePlayersCache.find((p) => p.id === id);
-      if (found) {
-        draftProfile = {
-          name: found.name,
-          avatar: JSON.parse(JSON.stringify(found.avatar || window.AvatarBuilder.defaultCustomConfig()))
-        };
-      }
-    }
-    syncAvatarModalFields();
-  }
-
-  avatarTarget.addEventListener('change', () => loadDraftForTarget(avatarTarget.value));
-
   function syncAvatarModalFields() {
     avatarNameInput.value = draftProfile.name || '';
-    const preset = draftProfile.avatar?.preset || 'gauri';
+    if (optBranch) optBranch.value = draftProfile.branch || 'CSE';
+    if (optMode) optMode.value = draftProfile.mode || 'Deep Study';
+    if (optTopic) optTopic.value = draftProfile.topic || 'DSA';
+    const rawPreset = draftProfile.avatar?.preset || 'avatar3';
+    const preset = (!isHostMode && rawPreset === 'gauri') ? 'avatar3' : rawPreset;
     const isCustom = preset === 'custom';
 
     optPreset.value = preset;
@@ -302,11 +248,11 @@
       optPresetAcc.value = draftProfile.avatar?.accessory || 'none';
     }
 
-    window.AvatarBuilder.renderPreview(avatarPreview, draftProfile.avatar, 3);
+    window.AvatarBuilder.renderPreview(avatarPreview, { ...draftProfile.avatar, preset }, 3);
   }
 
   function updateDraftFromSelects() {
-    const preset = optPreset.value || 'gauri';
+    const preset = optPreset.value || 'avatar3';
     const isCustom = preset === 'custom';
     presetVibeFields.classList.toggle('hidden', isCustom);
     customFields.classList.toggle('hidden', !isCustom);
@@ -333,8 +279,8 @@
 
   optPreset.addEventListener('change', () => {
     const p = optPreset.value;
-    const defaultNames = { gauri: 'Gauri', avatar3: 'Divya', avatar2: 'Yuri', avatar4: 'Michael', avatar5: 'JJ' };
-    if (defaultNames[p] && (!avatarNameInput.value.trim() || ['Gauri', 'Divya', 'Yuri', 'Michael', 'JJ', 'Friend'].includes(avatarNameInput.value.trim()))) {
+    const defaultNames = { avatar3: 'Divya', avatar2: 'Yuri', avatar4: 'Michael', avatar5: 'JJ' };
+    if (defaultNames[p] && (!avatarNameInput.value.trim() || ['Student', 'Divya', 'Yuri', 'Michael', 'JJ', 'Friend'].includes(avatarNameInput.value.trim()))) {
       avatarNameInput.value = defaultNames[p];
     }
     updateDraftFromSelects();
@@ -346,33 +292,33 @@
 
   btnAvatarRandom.addEventListener('click', () => {
     draftProfile.avatar = window.AvatarBuilder.randomConfig();
-    if (!avatarNameInput.value.trim() || avatarNameInput.value.trim() === 'Gauri') {
+    if (!avatarNameInput.value.trim() || avatarNameInput.value.trim() === 'Gouri') {
       draftProfile.name = 'Friend';
     }
     syncAvatarModalFields();
   });
 
-  function setAvatarModalOpen(open, targetVal = 'self') {
+  function setAvatarModalOpen(open) {
     avatarModal.classList.toggle('hidden', !open);
     if (open) {
-      populateAvatarTargetDropdown(targetVal);
-      loadDraftForTarget(avatarTarget.value);
+      draftProfile = JSON.parse(JSON.stringify(currentProfile));
+      syncAvatarModalFields();
     }
     if (game.input && game.input.keyboard) {
       game.input.keyboard.enabled = !open;
     }
   }
 
-  btnAvatarOpen.addEventListener('click', () => setAvatarModalOpen(true, 'self'));
+  btnAvatarOpen.addEventListener('click', () => setAvatarModalOpen(true));
   btnAvatarClose.addEventListener('click', () => setAvatarModalOpen(false));
 
   // Pause keyboard capture whenever typing or customizing avatar
   const textInputs = [
-    chatInput, taskTitle, taskTopic, deskSelect, avatarNameInput, avatarTarget, buddySeatSelect,
-    optPreset, optOutfitVibe, optPresetAcc,
+    chatInput, taskTitle, taskTopic, deskSelect, avatarNameInput,
+    optPreset, optBranch, optMode, optTopic, optOutfitVibe, optPresetAcc,
     optHairStyle, optHairColor, optSkinTone, optTopColor, optPantsColor, optAccessory,
     noteDesk, noteTopic, noteTitle, noteContent, noteFilterDesk,
-    mentorTopic, mentorName, projectName, projectStack
+    mentorTopic, mentorName, projectName, projectStack, hostScreenInput
   ];
   window.CAFE_UI = {
     isTyping: () => !avatarModal.classList.contains('hidden') || textInputs.includes(document.activeElement),
@@ -421,18 +367,23 @@
 
   function applyVerifiedHostUI() {
     isHostMode = true;
+    window.IS_HOST_MODE = true;
     btnHostToggle.classList.remove('hidden');
     btnHostToggle.classList.add('active');
     currentProfile = {
-      name: 'Gauri',
+      name: 'Gouri',
+      branch: 'Owner',
+      mode: 'Hosting Cafe',
+      topic: '2 A.M. Cafe',
       avatar: { preset: 'gauri', outfitVibe: 'original', accessory: 'none' },
       isHost: true
     };
     window.CAFE_PROFILE = currentProfile;
-    chatHeaderLabel.textContent = 'Cafe Chat (Gauri 👑)';
+    chatHeaderLabel.textContent = 'Cafe Chat (Gouri 👑)';
     setAvatarModalOpen(false);
     setHostLoginOpen(false);
     setHostOpen(true);
+    if (cafeState) renderNotesPanel(cafeState);
     if (window.CAFE_SCENE) window.CAFE_SCENE.applyLocalProfile(currentProfile);
     if (socket && socketConnected) {
       socket.emit('host:auth', { token: hostToken });
@@ -441,6 +392,19 @@
         socket.emit('player:join', { ...currentProfile, hostToken });
       }
     }
+    fetch('/api/notes', {
+      headers: { Authorization: `Bearer ${hostToken}` }
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.notes) && cafeState) {
+          cafeState.notes = data.notes;
+          renderNotesPanel(cafeState);
+          renderHostNotes();
+          if (window.CAFE_SCENE) window.CAFE_SCENE.syncDeskNotes(data.notes);
+        }
+      })
+      .catch(() => {});
     fetch('/api/host/overview', {
       headers: { Authorization: `Bearer ${hostToken}` }
     })
@@ -502,7 +466,7 @@
       hostToken = data.token;
       localStorage.setItem('2am_host_token', hostToken);
       applyVerifiedHostUI();
-      showToast('Welcome back, Gauri! Owner mode unlocked 👑');
+      showToast('Welcome back, Gouri! Owner mode unlocked 👑');
     } catch (_err) {
       hostLoginError.textContent = 'Could not reach server.';
       hostLoginError.classList.remove('hidden');
@@ -734,7 +698,8 @@
           window.CAFE_SCENE.celebrateCoffee('+1 ☕ Welcome Badge!');
           window.CAFE_SCENE.showSpeechBubble("First coffee badge earned! Let's study ☕");
         }
-        appendChatLine('', 'Gauri awarded your 1st Coffee Badge (+1 ☕)!', true);
+        appendChatLine('', 'Gouri awarded your 1st Coffee Badge (+1 ☕)!', true);
+        window.CafeAudio?.playYay?.();
         if (data.unlockedTier) {
           showToast(`Tier Unlocked: ${data.unlockedTier.badge} ${data.unlockedTier.name}!`);
         }
@@ -755,6 +720,7 @@
       const data = await res.json();
       if (data.state) renderCafeState(data.state);
       if (data.newlyAwarded) {
+        window.CafeAudio?.playYay?.();
         if (window.CAFE_SCENE) {
           window.CAFE_SCENE.celebrateCoffee('+1 ☕ Earned!');
         }
@@ -982,7 +948,10 @@
         showToast(data.error || 'Could not update desk decor.');
         return;
       }
-      if (data.state) renderCafeState(data.state);
+      if (data.state) {
+        renderCafeState(data.state);
+        window.CAFE_NET?.emitDeskSync?.(data.state.ownedDesk, data.state.placedDecor);
+      }
       if (itemId && !data.state?.ownedDesk) {
         showToast('Claim a personal desk first to see it in the cafe!');
       }
@@ -1004,7 +973,14 @@
   function renderNotesPanel(state) {
     const desks = state.desks || [];
     const notes = state.notes || [];
-    hudNotesCount.textContent = String(notes.length);
+    const count = isHostMode ? notes.length : (state.notesCount ?? notes.length);
+    hudNotesCount.textContent = String(count);
+
+    if (notesPanelTitle) {
+      notesPanelTitle.textContent = isHostMode ? 'Sticky Notes (Gouri Only) 💌' : 'Sticky Note for Gouri 💌';
+    }
+    if (notesGuestHint) notesGuestHint.classList.toggle('hidden', isHostMode);
+    if (notesHostSection) notesHostSection.classList.toggle('hidden', !isHostMode);
 
     if (noteDesk.options.length !== desks.length) {
       noteDesk.innerHTML = '';
@@ -1023,6 +999,11 @@
       if (state.ownedDesk) noteDesk.value = state.ownedDesk;
     }
 
+    if (!isHostMode) {
+      renderHostNotes();
+      return;
+    }
+
     const filter = noteFilterDesk.value || 'All';
     const visibleNotes = notes.filter((n) => filter === 'All' || n.deskName === filter);
 
@@ -1030,8 +1011,9 @@
     if (visibleNotes.length === 0) {
       const empty = document.createElement('li');
       empty.className = 'empty-tasks';
-      empty.textContent = 'No study notes shared for this desk yet!';
+      empty.textContent = 'No sticky notes submitted yet!';
       notesList.appendChild(empty);
+      renderHostNotes();
       return;
     }
 
@@ -1072,19 +1054,48 @@
       body.className = 'note-card-body';
       body.textContent = note.content;
 
+      const actions = document.createElement('div');
+      actions.className = 'host-actions-row';
+      const showBtn = document.createElement('button');
+      showBtn.type = 'button';
+      showBtn.className = 'host-mini-btn screen';
+      showBtn.textContent = 'Show on Screen 📺';
+      showBtn.addEventListener('click', () => {
+        updateBigScreenOnServer({
+          mode: 'message',
+          leaderboardTab: hostScreenTab.value,
+          message: `💌 ${note.author}: ${note.title} — ${note.content.slice(0, 90)}`
+        });
+        showToast('Displayed sticky note on Big 3D Screen!');
+      });
+      actions.appendChild(showBtn);
+
       li.appendChild(top);
       li.appendChild(meta);
       li.appendChild(body);
+      li.appendChild(actions);
       notesList.appendChild(li);
     });
+    renderHostNotes();
   }
 
   async function deleteNote(id) {
+    if (!isHostMode || !hostToken) {
+      showToast('Only Gouri (Host) can remove sticky notes.');
+      return;
+    }
     try {
-      const res = await fetch(`/api/notes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const res = await fetch(`/api/notes/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${hostToken}` }
+      });
       if (!res.ok) return;
       const data = await res.json();
-      if (data.state) renderCafeState(data.state);
+      if (data.state) {
+        cafeState = data.state;
+        renderNotesPanel(cafeState);
+      }
+      window.CafeAudio?.playPaperTurn?.();
     } catch (err) {
       console.warn('[API] Delete note failed:', err);
     }
@@ -1111,9 +1122,10 @@
       if (!res.ok) return;
       noteTitle.value = '';
       noteContent.value = '';
+      window.CafeAudio?.playWriting?.();
       const data = await res.json();
-      if (data.state) renderCafeState(data.state);
-      showToast(`Pinned note to ${noteDesk.value}!`);
+      if (data.state && isHostMode) renderCafeState(data.state);
+      showToast('Sent sticky note to Gouri! 💌');
     } catch (err) {
       console.warn('[API] Add note failed:', err);
     }
@@ -1366,6 +1378,72 @@
     }
   }
 
+  function renderHostNotes() {
+    if (!hostNotesList) return;
+    hostNotesList.innerHTML = '';
+    const notes = cafeState?.notes || [];
+    if (!notes.length) {
+      hostNotesList.innerHTML = '<li class="empty-tasks">No sticky notes yet.</li>';
+      return;
+    }
+    notes.slice(0, 12).forEach((note) => {
+      const li = document.createElement('li');
+      li.className = 'host-student-row';
+      li.innerHTML = `
+        <div><strong>${escapeHtml(note.author)}</strong> • <span class="rank-sub">${escapeHtml(note.deskName)} (${escapeHtml(note.topic)})</span></div>
+        <div class="rank-sub"><strong>${escapeHtml(note.title)}:</strong> ${escapeHtml(note.content)}</div>
+      `;
+      const actions = document.createElement('div');
+      actions.className = 'host-actions-row';
+
+      const showBtn = document.createElement('button');
+      showBtn.type = 'button';
+      showBtn.className = 'host-mini-btn screen';
+      showBtn.textContent = 'Show on Screen';
+      showBtn.addEventListener('click', () => {
+        updateBigScreenOnServer({
+          mode: 'message',
+          leaderboardTab: hostScreenTab.value,
+          message: `💌 ${note.author}: ${note.title} — ${note.content.slice(0, 90)}`
+        });
+        showToast('Displayed sticky note on Big 3D Screen!');
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'host-mini-btn danger';
+      delBtn.textContent = 'Remove';
+      delBtn.addEventListener('click', () => deleteNote(note.id));
+
+      actions.appendChild(showBtn);
+      actions.appendChild(delBtn);
+      li.appendChild(actions);
+      hostNotesList.appendChild(li);
+    });
+  }
+
+  async function removePlayerAsHost(targetId, targetName) {
+    if (!isHostMode || !hostToken) return;
+    try {
+      const res = await fetch('/api/host/remove-player', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${hostToken}`
+        },
+        body: JSON.stringify({ targetId })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Could not remove student.');
+        return;
+      }
+      showToast(`Removed ${targetName} from the cafe.`);
+    } catch (_e) {
+      showToast('Could not reach server.');
+    }
+  }
+
   function renderHostStudents() {
     if (!hostStudentsList) return;
     hostStudentsList.innerHTML = '';
@@ -1379,11 +1457,24 @@
       const status = p.isSitting
         ? `Sitting at ${p.activeDeskName || 'table'}`
         : p.isMoving ? 'Walking around cafe' : 'Idle in cafe';
+      const modeInfo = [p.branch, p.mode, p.topic].filter(Boolean).join(' • ');
       const typing = typingBySocket.get(p.id) || p.typingDraft || '';
       li.innerHTML = `
         <div><strong>${escapeHtml(p.name)}${p.isHost ? ' 👑' : ''}</strong> — <span class="rank-sub">${escapeHtml(status)}</span></div>
+        ${modeInfo ? `<div class="rank-sub">${escapeHtml(modeInfo)}</div>` : ''}
         ${typing ? `<div class="host-typing-line">⌨️ Typing: "${escapeHtml(typing)}"</div>` : ''}
       `;
+      if (!p.isHost && p.id !== mySocketId) {
+        const actions = document.createElement('div');
+        actions.className = 'host-actions-row';
+        const kickBtn = document.createElement('button');
+        kickBtn.type = 'button';
+        kickBtn.className = 'host-mini-btn danger';
+        kickBtn.textContent = 'Remove';
+        kickBtn.addEventListener('click', () => removePlayerAsHost(p.id, p.name));
+        actions.appendChild(kickBtn);
+        li.appendChild(actions);
+      }
       hostStudentsList.appendChild(li);
     });
   }
@@ -1406,7 +1497,7 @@
 
   async function updateBigScreenOnServer(payload) {
     if (!isHostMode || !hostToken) {
-      showToast('Only Gauri (Owner) can update the Big Screen.');
+      showToast('Only Gouri (Owner) can update the Big Screen.');
       return;
     }
     try {
@@ -1473,6 +1564,7 @@
       setNotesOpen(false);
       setRanksOpen(false);
       renderHostStudents();
+      renderHostNotes();
       renderHostActivity();
     }
   }
@@ -1588,7 +1680,7 @@
     if (!window.CAFE_SCENE) return;
     const isOverview = window.CAFE_SCENE.toggleOverviewMode();
     btnOverview.classList.toggle('active', isOverview);
-    btnOverview.textContent = isOverview ? 'Follow Gauri' : 'Overview';
+    btnOverview.textContent = isOverview ? 'Follow Gouri' : 'Overview';
   });
 
   btnBounds.addEventListener('click', () => {
@@ -1626,59 +1718,40 @@
       if (socket && socketConnected && hasJoined) {
         socket.emit('player:kick', { targetId });
       }
+    },
+    emitPondToss: (targetId) => {
+      if (socket && socketConnected && hasJoined) {
+        socket.emit('player:pond:toss', { targetId });
+      }
+    },
+    emitDeskSync: (ownedDesk, placedDecor) => {
+      if (socket && socketConnected && hasJoined) {
+        socket.emit('player:desk:sync', { ownedDesk, placedDecor });
+      }
     }
   };
 
   let pendingSnapshot = null;
 
-  async function applyAndBroadcastProfile() {
-    const targetVal = avatarTarget.value || 'self';
+  function applyAndBroadcastProfile() {
     const cleanName = avatarNameInput.value.trim().slice(0, 18) || 'Student';
+    const cleanBranch = optBranch ? optBranch.value : 'CSE';
+    const cleanMode = optMode ? optMode.value : 'Deep Study';
+    const cleanTopic = optTopic ? optTopic.value : 'DSA';
     const cleanAvatar = JSON.parse(JSON.stringify(draftProfile.avatar));
-
-    if (targetVal === 'new-buddy' || targetVal.startsWith('buddy:')) {
-      const existingId = targetVal.startsWith('buddy:') ? targetVal.slice(6) : null;
-      try {
-        const res = await fetch('/api/friends', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: existingId,
-            name: cleanName,
-            seatName: buddySeatSelect.value,
-            avatar: cleanAvatar
-          })
-        });
-        const data = await res.json();
-        if (data.state) renderCafeState(data.state);
-        showToast(`${cleanName}'s avatar saved at ${buddySeatSelect.value}!`);
-      } catch (err) {
-        console.warn('[API] Save friend avatar failed:', err);
-      }
-      setAvatarModalOpen(false);
-      return;
-    }
-
-    if (targetVal.startsWith('online:')) {
-      const onlineId = targetVal.slice(7);
-      if (socket && socketConnected) {
-        socket.emit('player:update', {
-          targetId: onlineId,
-          name: cleanName,
-          avatar: cleanAvatar
-        });
-      }
-      showToast(`Updated ${cleanName}'s avatar!`);
-      setAvatarModalOpen(false);
-      return;
+    if (!isHostMode && cleanAvatar.preset === 'gauri') {
+      cleanAvatar.preset = 'avatar3';
     }
 
     currentProfile = {
       name: cleanName,
+      branch: cleanBranch,
+      mode: cleanMode,
+      topic: cleanTopic,
       avatar: cleanAvatar
     };
     window.CAFE_PROFILE = currentProfile;
-    chatHeaderLabel.textContent = `Cafe Chat (${currentProfile.name})`;
+    chatHeaderLabel.textContent = `Cafe Chat (${currentProfile.name}${isHostMode ? ' 👑' : ''})`;
 
     try {
       localStorage.setItem('2am_profile', JSON.stringify(currentProfile));
@@ -1693,29 +1766,15 @@
     if (socket && socketConnected) {
       if (!hasJoined) {
         hasJoined = true;
-        socket.emit('player:join', currentProfile);
+        socket.emit('player:join', { ...currentProfile, hostToken: isHostMode ? hostToken : '' });
       } else {
         socket.emit('player:update', currentProfile);
       }
     }
 
+    window.CafeAudio?.playPaperTurn?.();
     setAvatarModalOpen(false);
   }
-
-  btnBuddyDelete.addEventListener('click', async () => {
-    const targetVal = avatarTarget.value || '';
-    if (!targetVal.startsWith('buddy:')) return;
-    const id = targetVal.slice(6);
-    try {
-      const res = await fetch(`/api/friends/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      const data = await res.json();
-      if (data.state) renderCafeState(data.state);
-      showToast('Removed friend buddy from cafe.');
-      setAvatarModalOpen(false);
-    } catch (err) {
-      console.warn('[API] Remove friend failed:', err);
-    }
-  });
 
   btnAvatarEnter.addEventListener('click', applyAndBroadcastProfile);
   avatarNameInput.addEventListener('keydown', (e) => {
@@ -1815,13 +1874,58 @@
     });
 
     socket.on('notes:updated', (notes) => {
-      if (cafeState) {
+      if (cafeState && isHostMode) {
         cafeState.notes = notes;
         renderNotesPanel(cafeState);
       }
-      if (window.CAFE_SCENE) {
+      if (window.CAFE_SCENE && isHostMode) {
         window.CAFE_SCENE.syncDeskNotes(notes);
       }
+    });
+
+    socket.on('notes:count', (count) => {
+      if (!isHostMode && hudNotesCount) {
+        hudNotesCount.textContent = String(count);
+      }
+    });
+
+    socket.on('player:desk:synced', (data) => {
+      if (window.CAFE_SCENE?.syncRemoteDeskDecor) {
+        window.CAFE_SCENE.syncRemoteDeskDecor(data);
+      }
+    });
+
+    socket.on('player:tossed', (event) => {
+      if (window.CAFE_SCENE?.handlePondTossed) {
+        window.CAFE_SCENE.handlePondTossed(event, mySocketId);
+      }
+      if (event?.fromName && event?.targetName) {
+        appendChatLine('', `${event.fromName} tossed ${event.targetName} into the koi pond! SPLASH! 💦`, true);
+      }
+    });
+
+    socket.on('player:help:ping', (data) => {
+      window.CafeAudio?.playHelpPing?.();
+      if (data?.fromName) {
+        const msg = `🙋 ${data.fromName} needs help with ${data.topic || 'studying'}!`;
+        appendChatLine('', msg, true);
+        showToast(msg);
+      }
+    });
+
+    socket.on('menu:ordered', (data) => {
+      if (data?.fromName && data?.itemName) {
+        appendChatLine('', `${data.fromName} ordered ${data.itemName}! ☕🍰`, true);
+      }
+    });
+
+    socket.on('toast:notice', (data) => {
+      if (data?.text) showToast(data.text);
+    });
+
+    socket.on('host:removed', (data) => {
+      showToast(data?.reason || 'You were removed from the cafe by Gouri.');
+      appendChatLine('', data?.reason || 'You were removed from the cafe by Gouri.', true);
     });
 
     socket.on('leaderboards:updated', (leaderboards) => {
@@ -1995,6 +2099,172 @@
         console.warn('[PWA] Service Worker registration failed:', err);
       });
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Ambience Sound Layers (Rain, Coffee Shop, Fireplace, Piano)
+  // ---------------------------------------------------------------------------
+  if (btnAmbienceToggle && ambiencePanel) {
+    btnAmbienceToggle.addEventListener('click', () => {
+      const opening = ambiencePanel.classList.contains('hidden');
+      ambiencePanel.classList.toggle('hidden', !opening);
+      btnAmbienceToggle.setAttribute('aria-expanded', String(opening));
+      btnAmbienceToggle.classList.toggle('active', opening);
+    });
+  }
+  if (btnAmbienceClose && ambiencePanel) {
+    btnAmbienceClose.addEventListener('click', () => {
+      ambiencePanel.classList.add('hidden');
+      btnAmbienceToggle?.setAttribute('aria-expanded', 'false');
+      btnAmbienceToggle?.classList.remove('active');
+    });
+  }
+  document.querySelectorAll('.amb-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const layer = btn.dataset.amb;
+      const isOn = window.CafeAudio?.toggleAmbience?.(layer);
+      btn.classList.toggle('active', Boolean(isOn));
+      showToast(`${isOn ? 'Enabled' : 'Muted'} ${btn.textContent.trim()}`);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Help Ping & Pond Toss Toolbar Actions
+  // ---------------------------------------------------------------------------
+  if (btnHelpPing) {
+    btnHelpPing.addEventListener('click', () => {
+      if (socket && socketConnected && hasJoined) {
+        socket.emit('player:help:ping', { topic: currentProfile.topic || 'studying' });
+        window.CafeAudio?.playHelpPing?.();
+        showToast('Sent a Help Ping to the cafe! 🙋');
+      } else {
+        showToast('Connect to the server to call friends for help.');
+      }
+    });
+  }
+
+  if (btnPondToss) {
+    btnPondToss.addEventListener('click', () => {
+      if (window.CAFE_SCENE?.triggerPondToss) {
+        window.CAFE_SCENE.triggerPondToss(null);
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Coffee & Desserts Menu (Crisp Minecraft/Pixel Icons)
+  // ---------------------------------------------------------------------------
+  function drawMenuPixelIcon(canvas, itemId) {
+    canvas.width = 16;
+    canvas.height = 16;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    const p = (x, y, w, h, c) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(x, y, w, h);
+    };
+
+    if (itemId === 'latte') {
+      p(3, 5, 9, 8, '#f5ebd6'); p(12, 7, 2, 4, '#f5ebd6');
+      p(4, 6, 7, 2, '#9c6644'); p(5, 6, 4, 1, '#fff5e4');
+      p(2, 13, 11, 2, '#d4c3a3');
+    } else if (itemId === 'iced-americano') {
+      p(4, 3, 8, 11, '#a9def9'); p(5, 5, 6, 8, '#3b2416');
+      p(5, 5, 2, 2, '#e0f7ff'); p(8, 7, 2, 2, '#e0f7ff');
+      p(9, 1, 1, 6, '#f29cb8');
+    } else if (itemId === 'espresso') {
+      p(4, 7, 7, 6, '#3d345e'); p(11, 8, 2, 3, '#3d345e');
+      p(5, 8, 5, 2, '#23130b'); p(6, 5, 1, 2, '#d9d9d9'); p(8, 4, 1, 2, '#d9d9d9');
+      p(3, 13, 9, 2, '#231d3b');
+    } else if (itemId === 'dalgona') {
+      p(4, 4, 8, 10, '#f5ebd6'); p(5, 8, 6, 5, '#e8dcc8');
+      p(4, 4, 8, 4, '#c48f56'); p(5, 3, 6, 2, '#d9a76a');
+    } else if (itemId === 'tiramisu') {
+      p(2, 5, 12, 9, '#5e3a24'); p(2, 7, 12, 2, '#f5ebd6');
+      p(2, 10, 12, 2, '#3d2214'); p(2, 5, 12, 2, '#f5ebd6');
+      p(4, 4, 8, 1, '#402212');
+    } else if (itemId === 'blueberry-cheesecake') {
+      p(2, 6, 12, 8, '#f5ebd6'); p(2, 12, 12, 2, '#c49a6c');
+      p(2, 5, 12, 2, '#5a3d99'); p(5, 3, 2, 2, '#3d2673'); p(9, 4, 2, 2, '#4f328c');
+    } else if (itemId === 'apple-tart') {
+      p(2, 7, 12, 6, '#c48b47'); p(3, 6, 10, 5, '#a82c2c');
+      p(4, 6, 2, 5, '#e3b26f'); p(8, 6, 2, 5, '#e3b26f');
+      p(3, 8, 10, 1, '#e3b26f');
+    } else if (itemId === 'choco-truffle') {
+      p(2, 5, 12, 9, '#2c170f'); p(2, 8, 12, 2, '#4f2b1c');
+      p(2, 4, 12, 2, '#3d2015'); p(7, 2, 2, 2, '#6e3c26');
+    } else if (itemId === 'honey-waffle') {
+      p(2, 5, 12, 9, '#d99b38');
+      p(4, 7, 2, 2, '#a36b1c'); p(7, 7, 2, 2, '#a36b1c'); p(10, 7, 2, 2, '#a36b1c');
+      p(4, 10, 2, 2, '#a36b1c'); p(7, 10, 2, 2, '#a36b1c'); p(10, 10, 2, 2, '#a36b1c');
+      p(5, 4, 6, 2, '#ffd166');
+    } else {
+      p(4, 5, 8, 7, '#f4a261');
+    }
+  }
+
+  function renderCafeMenu() {
+    if (!menuGrid) return;
+    menuGrid.innerHTML = '';
+    const items = window.CAFE_CONFIG.MENU_ITEMS || [];
+    items.forEach((item) => {
+      const card = document.createElement('div');
+      card.className = 'menu-card';
+      const cv = document.createElement('canvas');
+      drawMenuPixelIcon(cv, item.id);
+      const nameEl = document.createElement('div');
+      nameEl.className = 'menu-name';
+      nameEl.textContent = item.name;
+      const catEl = document.createElement('div');
+      catEl.className = 'menu-cat';
+      catEl.textContent = item.category;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'menu-order-btn';
+      btn.textContent = 'Order ☕';
+      btn.addEventListener('click', () => {
+        window.CafeAudio?.playYay?.();
+        showToast(`Enjoy your ${item.name}!`);
+        if (socket && socketConnected && hasJoined) {
+          socket.emit('menu:order', { itemName: item.name });
+        }
+        if (window.CAFE_SCENE) {
+          window.CAFE_SCENE.showSpeechBubble(`Ordered ${item.name}! ☕`);
+        }
+      });
+      card.append(cv, nameEl, catEl, btn);
+      menuGrid.appendChild(card);
+    });
+  }
+
+  function setMenuOpen(open) {
+    if (!menuPanel) return;
+    menuPanel.classList.toggle('collapsed', !open);
+    btnMenuToggle?.setAttribute('aria-expanded', String(open));
+    btnMenuToggle?.classList.toggle('active', open);
+    if (open) {
+      setTasksOpen(false);
+      setShopOpen(false);
+      setNotesOpen(false);
+      setRanksOpen(false);
+      setHostOpen(false);
+    }
+  }
+
+  btnMenuToggle?.addEventListener('click', () => setMenuOpen(menuPanel.classList.contains('collapsed')));
+  btnMenuMin?.addEventListener('click', () => setMenuOpen(false));
+  renderCafeMenu();
+
+  // Gentle Study Affirmations (every ~2.5 minutes)
+  const affirmations = window.CAFE_CONFIG.AFFIRMATIONS || [];
+  if (affirmations.length) {
+    let affIdx = Math.floor(Math.random() * affirmations.length);
+    setInterval(() => {
+      if (!document.hidden) {
+        showToast(`✨ ${affirmations[affIdx % affirmations.length]}`);
+        affIdx += 1;
+      }
+    }, 150000);
   }
 
   // Mount the Pure 3D Three.js Study Cafe & load persisted state

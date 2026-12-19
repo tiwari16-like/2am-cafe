@@ -54,7 +54,7 @@ window.AvatarBuilder = (function () {
   ];
 
   const PRESETS = [
-    { id: 'gauri', label: 'Gauri (Owner)', path: 'assets/gauri-sheet.png' },
+    { id: 'gauri', label: 'Gouri (Owner)', path: 'assets/gauri-sheet.png' },
     { id: 'avatar3', label: 'Divya (Floral Frock)', path: 'assets/avatar3-sheet.png' },
     { id: 'avatar2', label: 'Yuri (Blue Shirt)', path: 'assets/avatar2-sheet.png' },
     { id: 'avatar4', label: 'Michael (Backpack)', path: 'assets/avatar4-sheet.png' },

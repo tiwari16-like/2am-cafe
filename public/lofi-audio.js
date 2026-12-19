@@ -1,63 +1,37 @@
 /**
- * LofiAudio — 3-Track BTS Lo-Fi Inspired Study Music Engine
- * ----------------------------------------------------------
- * Uses the Web Audio API to play 3 copyright-safe original lo-fi instrumental
- * loops inspired by the moods of:
- *   1. "pied-piper" — Dreamy hypnotic groove (mid-tempo Rhodes + warm bass)
- *   2. "telepathy"  — Upbeat funky shimmer (bright electric piano + soft pulse)
- *   3. "coffee"     — Cozy café jazz 7th chords + gentle late-night rain
+ * CafeAudio — Ambience Mixer (Rain, Coffee Shop, Fireplace, Piano) + Cute SFX
+ * ---------------------------------------------------------------------------
+ * Uses the Web Audio API with zero external MP3 dependencies so every student
+ * can layer cozy late-night ambience while playing BTS tracks on Spotify, plus
+ * hear subtle interaction sounds (paper turn, writing, yay, splash, help ping).
  */
 
-window.LofiAudio = (function () {
-  const TRACKS = {
-    off: { id: 'off', label: 'Off' },
-    'pied-piper': {
-      id: 'pied-piper',
-      label: 'Pied Piper Vibe (Lo-Fi)',
-      intervalMs: 2200,
-      rain: false,
-      chords: [
-        [164.81, 196.0, 246.94, 311.13], // Emaj7/E flavor
-        [146.83, 185.0, 220.0, 277.18],  // Dmaj7
-        [130.81, 164.81, 196.0, 246.94], // Cmaj7
-        [123.47, 155.56, 185.0, 233.08]  // B7-ish dreamy resolve
-      ],
-      bass: [82.41, 73.42, 65.41, 61.74]
-    },
-    telepathy: {
-      id: 'telepathy',
-      label: 'Telepathy Vibe (Funky)',
-      intervalMs: 1450,
-      rain: false,
-      chords: [
-        [220.0, 261.63, 329.63, 392.0],  // Am7
-        [174.61, 220.0, 261.63, 329.63], // Fmaj7
-        [196.0, 246.94, 293.66, 392.0],  // G6
-        [164.81, 196.0, 246.94, 293.66]  // Em7
-      ],
-      bass: [110.0, 87.31, 98.0, 82.41]
-    },
-    coffee: {
-      id: 'coffee',
-      label: 'Coffee Vibe (Cafe Rain)',
-      intervalMs: 3200,
-      rain: true,
-      chords: [
-        [174.61, 220.0, 261.63, 329.63], // Fmaj7
-        [164.81, 196.0, 246.94, 293.66], // Em7
-        [146.83, 174.61, 220.0, 261.63], // Dm7
-        [130.81, 164.81, 196.0, 246.94]  // Cmaj7
-      ],
-      bass: [87.31, 82.41, 73.42, 65.41]
-    }
-  };
-
+window.CafeAudio = (function () {
   let ctx = null;
   let masterGain = null;
-  let rainSource = null;
-  let loopTimer = null;
-  let currentTrack = 'off';
-  let stepIdx = 0;
+
+  // Independent ambience toggles
+  const active = {
+    rain: false,
+    coffee: false,
+    fireplace: false,
+    piano: false
+  };
+
+  const nodes = {
+    rain: null,
+    coffee: null,
+    fireplace: null,
+    pianoTimer: null
+  };
+
+  let pianoStep = 0;
+  const PIANO_CHORDS = [
+    [261.63, 329.63, 392.0, 493.88], // Cmaj7
+    [220.0, 261.63, 329.63, 392.0],  // Am7
+    [174.61, 220.0, 261.63, 329.63], // Fmaj7
+    [196.0, 246.94, 293.66, 392.0]   // G6
+  ];
 
   function ensureContext() {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -65,7 +39,7 @@ window.LofiAudio = (function () {
     if (!ctx) {
       ctx = new AudioCtx();
       masterGain = ctx.createGain();
-      masterGain.gain.value = 0.24;
+      masterGain.gain.value = 0.35;
       masterGain.connect(ctx.destination);
     }
     if (ctx.state === 'suspended') {
@@ -74,149 +48,294 @@ window.LofiAudio = (function () {
     return ctx;
   }
 
-  function stopRain() {
-    if (rainSource) {
-      try {
-        rainSource.stop();
-      } catch (_e) {
-        // ignore
-      }
-      rainSource = null;
-    }
-  }
-
-  function startRain() {
-    if (!ctx || rainSource) return;
-    const len = ctx.sampleRate * 2;
-    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
+  function makeNoiseBuffer(seconds = 2) {
+    const len = ctx.sampleRate * seconds;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
     for (let i = 0; i < len; i++) {
       data[i] = Math.random() * 2 - 1;
     }
+    return buf;
+  }
 
+  function startRain() {
+    if (nodes.rain) return;
     const src = ctx.createBufferSource();
-    src.buffer = buffer;
+    src.buffer = makeNoiseBuffer(3);
+    src.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1100;
+    filter.Q.value = 0.55;
+
+    const gain = ctx.createGain();
+    gain.gain.value = 0.14;
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(masterGain);
+    src.start();
+    nodes.rain = { src, gain };
+  }
+
+  function startCoffeeAmbience() {
+    if (nodes.coffee) return;
+    const src = ctx.createBufferSource();
+    src.buffer = makeNoiseBuffer(4);
     src.loop = true;
 
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 720;
+    lp.frequency.value = 420;
 
-    const rainGain = ctx.createGain();
-    rainGain.gain.value = 0.045;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.13;
 
     src.connect(lp);
-    lp.connect(rainGain);
-    rainGain.connect(masterGain);
-    src.start();
-    rainSource = src;
-  }
-
-  function playTone(freq, startTime, duration, type = 'sine', peak = 0.075, cutoff = 950) {
-    if (!ctx || currentTrack === 'off') return;
-    const osc = ctx.createOscillator();
-    const filter = ctx.createBiquadFilter();
-    const gain = ctx.createGain();
-
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, startTime);
-
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(cutoff, startTime);
-
-    gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.linearRampToValueAtTime(peak, startTime + 0.06);
-    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
-
-    osc.connect(filter);
-    filter.connect(gain);
+    lp.connect(gain);
     gain.connect(masterGain);
+    src.start();
 
-    osc.start(startTime);
-    osc.stop(startTime + duration + 0.05);
+    // Soft ceramic cup clink every few seconds
+    const clinkTimer = setInterval(() => {
+      if (!active.coffee || !ctx) return;
+      if (Math.random() > 0.45) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1950 + Math.random() * 600, now);
+      g.gain.setValueAtTime(0.018, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      osc.connect(g);
+      g.connect(masterGain);
+      osc.start(now);
+      osc.stop(now + 0.18);
+    }, 2800);
+
+    nodes.coffee = { src, gain, clinkTimer };
   }
 
-  function tick() {
-    const track = TRACKS[currentTrack];
-    if (!track || track.id === 'off' || !ctx) return;
+  function startFireplace() {
+    if (nodes.fireplace) return;
+    const src = ctx.createBufferSource();
+    src.buffer = makeNoiseBuffer(3);
+    src.loop = true;
 
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 220;
+
+    const gain = ctx.createGain();
+    gain.gain.value = 0.18;
+
+    src.connect(lp);
+    lp.connect(gain);
+    gain.connect(masterGain);
+    src.start();
+
+    // Gentle wood crackle pops
+    const crackleTimer = setInterval(() => {
+      if (!active.fireplace || !ctx) return;
+      const pops = Math.random() > 0.5 ? 2 : 1;
+      for (let i = 0; i < pops; i++) {
+        const now = ctx.currentTime + i * (0.04 + Math.random() * 0.14);
+        const pop = ctx.createBufferSource();
+        pop.buffer = makeNoiseBuffer(0.04);
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 1800 + Math.random() * 1400;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.09, now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
+        pop.connect(hp);
+        hp.connect(g);
+        g.connect(masterGain);
+        pop.start(now);
+      }
+    }, 650);
+
+    nodes.fireplace = { src, gain, crackleTimer };
+  }
+
+  function playPianoChord() {
+    if (!active.piano || !ctx) return;
+    const chord = PIANO_CHORDS[pianoStep % PIANO_CHORDS.length];
+    pianoStep += 1;
     const now = ctx.currentTime;
-    const idx = stepIdx % track.chords.length;
-    stepIdx += 1;
 
-    const chord = track.chords[idx];
-    const bassFreq = track.bass[idx];
-    const dur = (track.intervalMs / 1000) * 0.94;
+    chord.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + i * 0.14);
+      lp.type = 'lowpass';
+      lp.frequency.value = 1100;
+      g.gain.setValueAtTime(0.0001, now + i * 0.14);
+      g.gain.linearRampToValueAtTime(0.09, now + i * 0.14 + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.14 + 2.6);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(masterGain);
+      osc.start(now + i * 0.14);
+      osc.stop(now + i * 0.14 + 2.7);
+    });
+  }
 
-    if (track.id === 'telepathy') {
-      // Bouncy funky electric piano chord hits + crisp bass
-      chord.forEach((freq, i) => {
-        playTone(freq, now + i * 0.03, dur * 0.45, 'triangle', 0.06, 1500);
-        playTone(freq, now + dur * 0.52 + i * 0.02, dur * 0.35, 'triangle', 0.045, 1350);
-      });
-      playTone(bassFreq, now, dur * 0.4, 'sine', 0.14, 340);
-      playTone(bassFreq * 1.5, now + dur * 0.5, dur * 0.32, 'sine', 0.1, 380);
-    } else if (track.id === 'pied-piper') {
-      // Hypnotic dreamy flute-like top + warm bass groove
-      chord.forEach((freq, i) => {
-        playTone(freq, now + i * 0.07, dur, 'sine', 0.065, 920);
-      });
-      playTone(bassFreq, now, dur * 0.48, 'triangle', 0.12, 280);
-      playTone(bassFreq, now + dur * 0.55, dur * 0.38, 'triangle', 0.09, 260);
-      // Soft shimmering melody echo
-      playTone(chord[3] * 2, now + dur * 0.38, dur * 0.5, 'sine', 0.035, 1400);
+  function startPiano() {
+    if (nodes.pianoTimer) return;
+    playPianoChord();
+    nodes.pianoTimer = setInterval(playPianoChord, 3000);
+  }
+
+  function stopNode(key) {
+    if (key === 'piano') {
+      if (nodes.pianoTimer) {
+        clearInterval(nodes.pianoTimer);
+        nodes.pianoTimer = null;
+      }
+      return;
+    }
+    const n = nodes[key];
+    if (!n) return;
+    try { n.src.stop(); } catch (_e) {}
+    if (n.clinkTimer) clearInterval(n.clinkTimer);
+    if (n.crackleTimer) clearInterval(n.crackleTimer);
+    nodes[key] = null;
+  }
+
+  function toggleAmbience(key) {
+    if (!(key in active)) return false;
+    if (!ensureContext()) return false;
+    active[key] = !active[key];
+    if (active[key]) {
+      if (key === 'rain') startRain();
+      if (key === 'coffee') startCoffeeAmbience();
+      if (key === 'fireplace') startFireplace();
+      if (key === 'piano') startPiano();
     } else {
-      // Coffee: cozy mellow Rhodes chords + rain
-      chord.forEach((freq, i) => {
-        playTone(freq, now + i * 0.09, dur, 'sine', 0.07, 860);
-        playTone(freq * 1.002, now + i * 0.09, dur, 'triangle', 0.025, 780);
-      });
-      playTone(bassFreq, now, dur * 0.85, 'sine', 0.1, 240);
-      playTone(chord[2] * 2, now + dur * 0.45, dur * 0.45, 'sine', 0.035, 1200);
+      stopNode(key);
     }
+    return active[key];
   }
 
-  function stop() {
-    currentTrack = 'off';
-    if (loopTimer) {
-      clearInterval(loopTimer);
-      loopTimer = null;
-    }
-    stopRain();
-    return 'off';
+  // ---------------------------------------------------------------------------
+  // Cute Little Interaction Sound Effects
+  // ---------------------------------------------------------------------------
+  function playPaperTurn() {
+    if (!ensureContext()) return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = makeNoiseBuffer(0.18);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1600, now);
+    bp.frequency.exponentialRampToValueAtTime(3200, now + 0.14);
+    bp.Q.value = 1.4;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.16, now + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(masterGain);
+    src.start(now);
   }
 
-  function playTrack(trackId) {
-    if (!trackId || trackId === 'off' || !TRACKS[trackId]) {
-      return stop();
-    }
-    if (!ensureContext()) return 'off';
-
-    if (loopTimer) {
-      clearInterval(loopTimer);
-      loopTimer = null;
-    }
-    currentTrack = trackId;
-    stepIdx = 0;
-
-    if (TRACKS[trackId].rain) startRain();
-    else stopRain();
-
-    tick();
-    loopTimer = setInterval(tick, TRACKS[trackId].intervalMs);
-    return currentTrack;
+  function playWriting() {
+    if (!ensureContext()) return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = makeNoiseBuffer(0.09);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2400 + Math.random() * 600, now);
+    bp.Q.value = 2.0;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.09, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(masterGain);
+    src.start(now);
   }
 
-  function toggle() {
-    return currentTrack === 'off' ? playTrack('coffee') : stop();
+  function playYay() {
+    if (!ensureContext()) return;
+    const now = ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + i * 0.065);
+      g.gain.setValueAtTime(0.14, now + i * 0.065);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.065 + 0.22);
+      osc.connect(g);
+      g.connect(masterGain);
+      osc.start(now + i * 0.065);
+      osc.stop(now + i * 0.065 + 0.24);
+    });
+  }
+
+  function playSplash() {
+    if (!ensureContext()) return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = makeNoiseBuffer(0.45);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'bandpass';
+    lp.frequency.setValueAtTime(900, now);
+    lp.frequency.exponentialRampToValueAtTime(260, now + 0.42);
+    lp.Q.value = 0.8;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.32, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.44);
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(masterGain);
+    src.start(now);
+  }
+
+  function playHelpPing() {
+    if (!ensureContext()) return;
+    const now = ctx.currentTime;
+    [880, 1174.66].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * 0.11);
+      g.gain.setValueAtTime(0.14, now + i * 0.11);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.11 + 0.22);
+      osc.connect(g);
+      g.connect(masterGain);
+      osc.start(now + i * 0.11);
+      osc.stop(now + i * 0.11 + 0.24);
+    });
+  }
+
+  function stopAll() {
+    Object.keys(active).forEach((k) => {
+      active[k] = false;
+      stopNode(k);
+    });
   }
 
   return {
-    TRACKS,
-    playTrack,
-    stop,
-    toggle,
-    getTrack: () => currentTrack,
-    isPlaying: () => currentTrack !== 'off'
+    toggleAmbience,
+    isActive: (key) => Boolean(active[key]),
+    stopAll,
+    playPaperTurn,
+    playWriting,
+    playYay,
+    playSplash,
+    playHelpPing
   };
 })();
+
+// Backward compatibility alias
+window.LofiAudio = {
+  stop: () => window.CafeAudio.stopAll(),
+  playTrack: () => {}
+};

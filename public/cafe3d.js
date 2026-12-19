@@ -81,11 +81,13 @@ window.Cafe3D = (function () {
       this.friendBuddies = new Map();
       this.deskDecorGroup = new THREE.Group();
       this.scene.add(this.deskDecorGroup);
+      this.remoteDecorGroups = new Map();
 
       this.koiList = [];
       this.fireflies = [];
       this.lanternLights = [];
       this.deskLights = [];
+      this.deskLampMats = [];
       this.ripples = [];
       this.floatingLabels = [];
       this.speechBubbles = new Map();
@@ -101,6 +103,10 @@ window.Cafe3D = (function () {
       this.bigScreenCanvas = null;
       this.bigScreenCtx = null;
       this.bigScreenTex = null;
+      this.hoverTargetPos = new THREE.Vector3();
+      this.catRoam = { targetX: 12, targetZ: 10, waitUntil: 0 };
+      this.isLocalWet = false;
+      this.wetTimer = null;
 
       // Input state
       this.keys = {};
@@ -383,6 +389,25 @@ window.Cafe3D = (function () {
         }
       });
 
+      // Add 2 extra solo study desks so more students can sit independently (12 desks total)
+      const extraDesks = [
+        { name: 'Garden Desk #11', x: 35, z: 10, w: 2 },
+        { name: 'Veranda Desk #12', x: 35, z: 16, w: 2 }
+      ];
+      extraDesks.forEach((ed) => {
+        if (!this.desks.some((d) => d.name === ed.name)) {
+          this.desks.push({
+            kind: 'desk',
+            name: ed.name,
+            x: ed.x,
+            z: ed.z,
+            w: ed.w,
+            seatX: ed.x + ed.w / 2,
+            seatZ: ed.z + 1.38
+          });
+        }
+      });
+
       // Build 3D Water Pond + Rims + Lily Pads + Lotus Flowers + Koi Fish
       this.buildPond3D(pondDecorData, W, H);
 
@@ -518,7 +543,7 @@ window.Cafe3D = (function () {
           ctx.textAlign = 'left';
         });
       } else {
-        ctx.fillText('☕ 2 A.M. OWNER BOARD — GAURI', 24, 30);
+        ctx.fillText('☕ 2 A.M. OWNER BOARD — GOURI', 24, 30);
         const msg = (bigScreen?.message || 'Welcome to 2 A.M. Study Cafe!').trim();
         ctx.fillStyle = '#f5ebd6';
         ctx.font = 'bold 26px monospace';
@@ -547,7 +572,7 @@ window.Cafe3D = (function () {
 
         ctx.fillStyle = '#f29cb8';
         ctx.font = '15px monospace';
-        ctx.fillText('Ask Gauri anything • Group Study Table open!', 26, H - 26);
+        ctx.fillText('Ask Gouri anything • Group Study Table open!', 26, H - 26);
       }
 
       this.bigScreenTex.needsUpdate = true;
@@ -645,42 +670,32 @@ window.Cafe3D = (function () {
       });
 
       this.groupBadgePos = new THREE.Vector3(cx, 1.95, cz);
-      this.groupBadgeEl = this.createWorldLabel('👥 Group Study Table (4/4)', 'desk-owner');
+      this.groupBadgeEl = this.createWorldLabel('👥 Group Study Table (Open for 4)', 'desk-owner');
     }
 
     gatherGroupStudy() {
-      if (!this.groupSeats.length) return false;
-      this.groupSessionActive = !this.groupSessionActive;
-
-      const buddies = Array.from(this.friendBuddies.values());
-      if (this.groupSessionActive) {
-        buddies.slice(0, 4).forEach((b, i) => {
-          const seat = this.groupSeats[i];
-          if (!seat) return;
-          b.mesh.position.set(seat.x, 0, seat.z);
-          b.mesh.rotation.y = seat.rotY;
-          b.sitState = 'sit-desk';
+      if (!this.groupSeats.length || !this.localPlayer) return false;
+      // Pick the first unoccupied group seat so anyone can sit together
+      let chosen = null;
+      for (const seat of this.groupSeats) {
+        let taken = false;
+        this.remotePlayers.forEach((r) => {
+          if (r.isSitting && r.activeDeskName === seat.name) taken = true;
         });
-        if (this.groupBadgeEl) {
-          this.groupBadgeEl.textContent = '👥 Group Study LIVE (4/4) 🔥';
-        }
-        this.showFloatingNote(24.5, 2.2, 12.2, 'Group Study Session Started! 📚', '#52b788');
-      } else {
-        // Return friends back to their assigned desks/sofas
-        const allSeats = [...this.desks, ...this.sofas];
-        buddies.forEach((b, idx) => {
-          const seat = allSeats.find((s) => s.name === b.seatName) || allSeats[idx % allSeats.length];
-          if (!seat) return;
-          const isSofa = seat.kind === 'sofa';
-          b.mesh.position.set(seat.seatX, 0, isSofa ? seat.seatZ + 0.08 : seat.seatZ + 0.06);
-          b.mesh.rotation.y = isSofa ? 0 : Math.PI;
-          b.sitState = isSofa ? 'sit-sofa' : 'sit-desk';
-        });
-        if (this.groupBadgeEl) {
-          this.groupBadgeEl.textContent = '👥 Group Study Table (4 seats)';
+        if (!taken) {
+          chosen = seat;
+          break;
         }
       }
-      return this.groupSessionActive;
+      if (!chosen) {
+        this.showFloatingNote(24.5, 2.2, 12.2, 'Group Study Table is full (4/4)!', '#f4a261');
+        return false;
+      }
+      this.standUpIfSitting();
+      this.pendingSeat = chosen;
+      this.setMoveTarget(chosen.seatX, chosen.seatZ);
+      this.showFloatingNote(24.5, 2.2, 12.2, `Joining ${chosen.name}! 📚`, '#52b788');
+      return true;
     }
 
     setRemoteTyping(data) {
@@ -767,6 +782,32 @@ window.Cafe3D = (function () {
           }
         }
       }
+
+      // Extra lush pink/cream lotus blooms & lily pads across the koi pond
+      const extraLotuses = [
+        [2.2, 2.6], [4.0, 4.1], [6.2, 2.9], [8.1, 4.2], [9.4, 2.8],
+        [3.1, 6.8], [5.4, 7.6], [7.8, 8.1], [2.8, 9.8], [6.7, 10.7],
+        [9.0, 11.4], [4.4, 12.6], [8.3, 13.0]
+      ];
+      const lotusCenterMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
+      const lotusAltMat = new THREE.MeshLambertMaterial({ color: 0xffc6d9 });
+      extraLotuses.forEach(([ox, oz], idx) => {
+        const lx = px + Math.min(pw - 1.5, Math.max(1.5, ox));
+        const lz = pz + Math.min(ph - 1.5, Math.max(1.5, oz));
+        const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.4 + (idx % 2) * 0.1, 0.4, 0.05, 8), lilyMat);
+        pad.position.set(lx, -0.04, lz);
+        this.scene.add(pad);
+        const flower = new THREE.Mesh(
+          new THREE.ConeGeometry(0.24, 0.24, 7),
+          idx % 2 === 0 ? petalMat : lotusAltMat
+        );
+        flower.rotation.x = Math.PI;
+        flower.position.set(lx, 0.12, lz);
+        this.scene.add(flower);
+        const core = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 6), lotusCenterMat);
+        core.position.set(lx, 0.16, lz);
+        this.scene.add(core);
+      });
 
       // 4 Swimming 3D Koi Fish
       const koiSpecs = [
@@ -955,11 +996,13 @@ window.Cafe3D = (function () {
         );
         keyboard.position.set(0.35, 0.86, 0.14);
 
+        const lampShadeMat = new THREE.MeshLambertMaterial({ color: 0xffb703, emissive: 0xf4a261, emissiveIntensity: this.nightMode ? 1.15 : 0.08 });
         const lampShade = new THREE.Mesh(
           new THREE.ConeGeometry(0.18, 0.22, 6),
-          new THREE.MeshLambertMaterial({ color: 0xffb703, emissive: 0xf4a261, emissiveIntensity: 0.7 })
+          lampShadeMat
         );
         lampShade.position.set(0.78, 1.24, -0.22);
+        this.deskLampMats.push(lampShadeMat);
         const lampStem = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.35, 0.06), woodDark);
         lampStem.position.set(0.78, 1.0, -0.22);
 
@@ -969,8 +1012,8 @@ window.Cafe3D = (function () {
         );
         notebook.position.set(-0.52, 0.86, 0.08);
 
-        // Warm desk lamp pool
-        const lampLight = new THREE.PointLight(0xffb703, 0.65, 4.5, 2);
+        // Warm desk lamp pool (lit in 2 A.M. mode, dim/off in Day mode)
+        const lampLight = new THREE.PointLight(0xffb703, this.nightMode ? 1.15 : 0.0, 5.2, 1.8);
         lampLight.position.set(d.x + d.w - 0.3, 1.35, d.z + 0.45);
         this.scene.add(lampLight);
         this.deskLights.push(lampLight);
@@ -1190,20 +1233,29 @@ window.Cafe3D = (function () {
       }
     }
 
-    spawnLocalAndNpc() {
-      const profile = window.CAFE_PROFILE || { name: 'Gauri', avatar: { preset: 'gauri' } };
-      const isOwner = profile.avatar?.preset === 'gauri';
+    formatStatusLabel(name, opts = {}) {
+      const crown = opts.isHost ? '👑 ' : '';
+      const wet = opts.isWet ? ' 💦 Wet' : '';
+      const parts = [`${crown}${name || 'Student'}${wet}`];
+      if (opts.mode) parts.push(opts.mode);
+      if (opts.topic) parts.push(opts.topic);
+      return parts.join(' • ');
+    }
 
-      // Gauri NPC behind counter (visible when user plays as Divya/JJ/Michael/Yuri/Custom)
+    spawnLocalAndNpc() {
+      const profile = window.CAFE_PROFILE || { name: 'Gouri', avatar: { preset: 'gauri' } };
+      const isOwner = Boolean(window.IS_HOST_MODE || profile.avatar?.preset === 'gauri');
+
+      // Gouri NPC behind counter (visible when a guest joins as Divya/JJ/Michael/Yuri/Custom)
       this.gauriNpc = window.VoxelAvatar3D.createAvatarMesh({ preset: 'gauri' });
       this.gauriNpc.position.set(this.spawnPos.x, 0, this.spawnPos.z);
-      this.gauriNpc.userData.labelEl = this.createWorldLabel('★ Gauri (Owner)', 'npc');
+      this.gauriNpc.userData.labelEl = this.createWorldLabel('👑 Gouri (Owner) • Hosting Cafe', 'npc');
       const npcHit = new THREE.Mesh(
         new THREE.BoxGeometry(0.8, 1.8, 0.8),
         new THREE.MeshBasicMaterial({ visible: false })
       );
       npcHit.position.y = 0.9;
-      npcHit.userData = { kind: 'gauri-npc', label: 'Gauri (Cafe Owner — Click for 1st Coffee!)' };
+      npcHit.userData = { kind: 'gauri-npc', label: 'Gouri (Cafe Owner — Click for 1st Coffee!)' };
       this.gauriNpc.add(npcHit);
       this.clickables.push(npcHit);
       this.scene.add(this.gauriNpc);
@@ -1213,7 +1265,15 @@ window.Cafe3D = (function () {
       const sx = isOwner ? this.spawnPos.x : 11.5;
       const sz = isOwner ? this.spawnPos.z : 8.5;
       this.localPlayer.position.set(sx, 0, sz);
-      this.localPlayer.userData.labelEl = this.createWorldLabel(profile.name || 'Gauri', 'self');
+      this.localPlayer.userData.labelEl = this.createWorldLabel(
+        this.formatStatusLabel(profile.name || 'Student', {
+          isHost: Boolean(window.IS_HOST_MODE),
+          isWet: this.isLocalWet,
+          mode: profile.mode,
+          topic: profile.topic
+        }),
+        'self'
+      );
       this.scene.add(this.localPlayer);
 
       this.gauriNpc.visible = !isOwner;
@@ -1242,10 +1302,18 @@ window.Cafe3D = (function () {
       this.localPlayer = window.VoxelAvatar3D.createAvatarMesh(profile.avatar);
       this.localPlayer.position.copy(pos);
       this.localPlayer.rotation.y = rot;
-      this.localPlayer.userData.labelEl = this.createWorldLabel(profile.name || 'Student', 'self');
+      this.localPlayer.userData.labelEl = this.createWorldLabel(
+        this.formatStatusLabel(profile.name || 'Student', {
+          isHost: Boolean(window.IS_HOST_MODE),
+          isWet: this.isLocalWet,
+          mode: profile.mode,
+          topic: profile.topic
+        }),
+        'self'
+      );
       this.scene.add(this.localPlayer);
 
-      const isOwner = profile.avatar?.preset === 'gauri';
+      const isOwner = Boolean(window.IS_HOST_MODE || profile.avatar?.preset === 'gauri');
       if (this.gauriNpc) {
         this.gauriNpc.visible = !isOwner;
         this.gauriNpc.userData.labelEl.style.display = isOwner ? 'none' : 'block';
@@ -1323,6 +1391,12 @@ window.Cafe3D = (function () {
       const existing = this.remotePlayers.get(p.id);
       const wx = Number.isFinite(p.x) ? p.x / TILE : 11.5;
       const wz = Number.isFinite(p.y) ? p.y / TILE : 8.5;
+      const statusText = this.formatStatusLabel(p.name || 'Friend', {
+        isHost: Boolean(p.isHost),
+        isWet: Boolean(p.isWet),
+        mode: p.mode,
+        topic: p.topic
+      });
 
       if (existing) {
         const pos = existing.mesh.position.clone();
@@ -1333,7 +1407,13 @@ window.Cafe3D = (function () {
         existing.mesh = window.VoxelAvatar3D.createAvatarMesh(p.avatar);
         existing.mesh.position.copy(pos);
         existing.name = p.name || 'Friend';
-        existing.labelEl.textContent = existing.name;
+        existing.mode = p.mode || '';
+        existing.topic = p.topic || '';
+        existing.branch = p.branch || '';
+        existing.isHost = Boolean(p.isHost);
+        existing.isWet = Boolean(p.isWet);
+        existing.activeDeskName = p.activeDeskName || null;
+        existing.labelEl.textContent = statusText;
         existing.hit = new THREE.Mesh(
           new THREE.BoxGeometry(0.85, 1.8, 0.85),
           new THREE.MeshBasicMaterial({ visible: false })
@@ -1348,6 +1428,9 @@ window.Cafe3D = (function () {
         existing.mesh.add(existing.hit);
         this.clickables.push(existing.hit);
         this.scene.add(existing.mesh);
+        if (p.ownedDesk && Array.isArray(p.placedDecor)) {
+          this.syncRemoteDeskDecor({ id: p.id, ownedDesk: p.ownedDesk, placedDecor: p.placedDecor });
+        }
         return;
       }
 
@@ -1367,12 +1450,18 @@ window.Cafe3D = (function () {
       mesh.add(hit);
       this.clickables.push(hit);
 
-      const labelEl = this.createWorldLabel(p.name || 'Friend', 'remote');
+      const labelEl = this.createWorldLabel(statusText, 'remote');
       this.scene.add(mesh);
 
       this.remotePlayers.set(p.id, {
         id: p.id,
         name: p.name || 'Friend',
+        mode: p.mode || '',
+        topic: p.topic || '',
+        branch: p.branch || '',
+        isHost: Boolean(p.isHost),
+        isWet: Boolean(p.isWet),
+        activeDeskName: p.activeDeskName || null,
         mesh,
         hit,
         labelEl,
@@ -1383,6 +1472,41 @@ window.Cafe3D = (function () {
         isSitting: Boolean(p.isSitting),
         sitMode: p.sitMode || 'desk'
       });
+
+      if (p.ownedDesk && Array.isArray(p.placedDecor)) {
+        this.syncRemoteDeskDecor({ id: p.id, ownedDesk: p.ownedDesk, placedDecor: p.placedDecor });
+      }
+    }
+
+    syncRemoteDeskDecor(data) {
+      if (!data || !data.id) return;
+      const old = this.remoteDecorGroups.get(data.id);
+      if (old) {
+        this.scene.remove(old);
+        this.remoteDecorGroups.delete(data.id);
+      }
+      if (!data.ownedDesk || data.ownedDesk === this.ownedDeskName) return;
+      const desk = this.desks.find((d) => d.name === data.ownedDesk);
+      if (!desk) return;
+      const grp = new THREE.Group();
+      const slotOffsets = [-0.7, -0.15, 0.72];
+      (data.placedDecor || []).forEach((itemId, slotIdx) => {
+        if (!itemId) return;
+        const mesh = this.createDecorMesh3D(itemId);
+        if (!mesh) return;
+        mesh.position.set(desk.x + desk.w / 2 + slotOffsets[slotIdx], 0.85, desk.z + 0.62);
+        grp.add(mesh);
+      });
+      this.scene.add(grp);
+      this.remoteDecorGroups.set(data.id, grp);
+    }
+
+    isDeskOccupiedByOther(deskName) {
+      if (!deskName) return false;
+      for (const r of this.remotePlayers.values()) {
+        if (r.isSitting && r.activeDeskName === deskName) return true;
+      }
+      return false;
     }
 
     moveRemotePlayer(data) {
@@ -1394,6 +1518,7 @@ window.Cafe3D = (function () {
       r.isMoving = Boolean(data.isMoving);
       r.isSitting = Boolean(data.isSitting);
       r.sitMode = data.sitMode || 'desk';
+      if (typeof data.activeDeskName !== 'undefined') r.activeDeskName = data.activeDeskName;
     }
 
     removeRemotePlayer(id) {
@@ -1404,6 +1529,18 @@ window.Cafe3D = (function () {
       const idx = this.clickables.indexOf(r.hit);
       if (idx !== -1) this.clickables.splice(idx, 1);
       this.remotePlayers.delete(id);
+
+      const decorGrp = this.remoteDecorGroups.get(id);
+      if (decorGrp) {
+        this.scene.remove(decorGrp);
+        this.remoteDecorGroups.delete(id);
+      }
+
+      const t = this.typingBubbles.get(id);
+      if (t) {
+        t.el.remove();
+        this.typingBubbles.delete(id);
+      }
 
       const b = this.speechBubbles.get(id);
       if (b) {
@@ -1546,6 +1683,12 @@ window.Cafe3D = (function () {
     }
 
     sitAtSeat(seat) {
+      if (seat.kind === 'desk' && this.isDeskOccupiedByOther(seat.name)) {
+        this.moveTarget = null;
+        this.targetRing.visible = false;
+        this.showFloatingNote(seat.seatX, 2.0, seat.seatZ, 'This desk is taken (1 person/desk)', '#f4a261');
+        return;
+      }
       this.moveTarget = null;
       this.targetRing.visible = false;
       this.isSitting = true;
@@ -1749,11 +1892,112 @@ window.Cafe3D = (function () {
         this.lastKickAt = performance.now();
         this.playBoomSound();
         this.spawnBoomEffect(this.gauriNpc.position.x, this.gauriNpc.position.z);
-        this.showFloatingNote(this.gauriNpc.position.x, 2.3, this.gauriNpc.position.z, 'No kicking the owner! ☕💥', '#f29cb8');
+        this.showFloatingNote(this.gauriNpc.position.x, 2.3, this.gauriNpc.position.z, 'No kicking the owner! 👑☕', '#f29cb8');
         return;
       }
 
       this.showFloatingNote(p.x, 2.1, p.z, 'Walk near a friend to kick!', '#bfb29c');
+    }
+
+    triggerPondToss(targetId) {
+      if (!this.localPlayer) return;
+      const p = this.localPlayer.position;
+      if (!targetId) {
+        let best = null;
+        let bestDist = 5.5;
+        this.remotePlayers.forEach((r) => {
+          if (r.isHost) return;
+          const d = p.distanceTo(r.mesh.position);
+          if (d < bestDist) {
+            bestDist = d;
+            best = r;
+          }
+        });
+        targetId = best?.id || null;
+      }
+      if (!targetId) {
+        this.showFloatingNote(p.x, 2.1, p.z, 'Walk near someone to toss in pond! 💦', '#7ad7f0');
+        return;
+      }
+      if (window.CAFE_NET?.emitPondToss) {
+        window.CAFE_NET.emitPondToss(targetId);
+      }
+    }
+
+    handlePondTossed(event, mySocketId) {
+      if (!event || !this.pondRect) return;
+      const isMe = event.targetId === mySocketId;
+      const targetMesh = isMe ? this.localPlayer : this.remotePlayers.get(event.targetId)?.mesh;
+      const pondX = this.pondRect.x + this.pondRect.w * 0.5;
+      const pondZ = this.pondRect.z + this.pondRect.h * 0.5;
+
+      window.CafeAudio?.playSplash?.();
+      this.spawnWaterRipple(pondX, pondZ);
+      this.showFloatingNote(pondX, 1.8, pondZ, 'SPLASH! 💦', '#7ad7f0');
+
+      const setWetState = (wet) => {
+        if (isMe) {
+          this.isLocalWet = wet;
+          const prof = window.CAFE_PROFILE || {};
+          if (this.localPlayer?.userData?.labelEl) {
+            this.localPlayer.userData.labelEl.textContent = this.formatStatusLabel(prof.name || 'Student', {
+              isHost: Boolean(window.IS_HOST_MODE),
+              isWet: wet,
+              mode: prof.mode,
+              topic: prof.topic
+            });
+          }
+        } else {
+          const r = this.remotePlayers.get(event.targetId);
+          if (r) {
+            r.isWet = wet;
+            if (r.labelEl) {
+              r.labelEl.textContent = this.formatStatusLabel(r.name, {
+                isHost: r.isHost,
+                isWet: wet,
+                mode: r.mode,
+                topic: r.topic
+              });
+            }
+          }
+        }
+      };
+
+      setWetState(true);
+      if (targetMesh) {
+        targetMesh.position.set(pondX, 0.1, pondZ);
+      }
+      if (isMe) {
+        this.standUpIfSitting();
+        this.moveTarget = null;
+        this.targetRing.visible = false;
+        this.emitMoveState(false, true);
+        if (this.wetTimer) clearTimeout(this.wetTimer);
+        this.wetTimer = setTimeout(() => setWetState(false), event.wetMs || 12000);
+      } else {
+        const r = this.remotePlayers.get(event.targetId);
+        if (r) {
+          r.targetX = pondX;
+          r.targetZ = pondZ;
+          setTimeout(() => setWetState(false), event.wetMs || 12000);
+        }
+      }
+
+      // Return them to dry dock edge after brief splash
+      const returnX = this.pondRect.x + this.pondRect.w + 1.5;
+      const returnZ = this.pondRect.z + this.pondRect.h * 0.5;
+      setTimeout(() => {
+        if (isMe && this.localPlayer && this.isWalkable(returnX, returnZ)) {
+          this.localPlayer.position.set(returnX, 0, returnZ);
+          this.emitMoveState(false, true);
+        } else {
+          const r = this.remotePlayers.get(event.targetId);
+          if (r && this.isWalkable(returnX, returnZ)) {
+            r.targetX = returnX;
+            r.targetZ = returnZ;
+          }
+        }
+      }, 1400);
     }
 
     handleKickEvent(event, mySocketId) {
@@ -1826,7 +2070,8 @@ window.Cafe3D = (function () {
         this.dirLight.intensity = 1.35;
         this.dirLight.color.setHex(0xfff4d6);
       }
-      this.deskLights.forEach((l) => (l.intensity = this.nightMode ? 0.65 : 0.25));
+      this.deskLights.forEach((l) => (l.intensity = this.nightMode ? 1.15 : 0.0));
+      this.deskLampMats.forEach((m) => (m.emissiveIntensity = this.nightMode ? 1.15 : 0.08));
       this.lanternLights.forEach((l) => (l.baseIntensity = this.nightMode ? 1.25 : 0.35));
       this.fireflies.forEach((f) => (f.dot.visible = this.nightMode));
       return this.nightMode;
@@ -1912,7 +2157,10 @@ window.Cafe3D = (function () {
         const walkable = this.isWalkable(pt.x, pt.z);
         const infoLabel = hit.object.userData?.label || (walkable ? 'Walkable Cafe Floor' : 'Obstacle');
 
-        this.hoverRing.position.set(tx + 0.5, 0.04, tz + 0.5);
+        this.hoverTargetPos.set(tx + 0.5, 0.04, tz + 0.5);
+        if (!this.hoverRing.visible) {
+          this.hoverRing.position.copy(this.hoverTargetPos);
+        }
         this.hoverRing.material.color.setHex(walkable ? 0x52b788 : 0xf4a261);
         this.hoverRing.visible = true;
 
@@ -2149,7 +2397,44 @@ window.Cafe3D = (function () {
         window.VoxelAvatar3D.animateAvatar(this.localPlayer, animState, elapsed);
       }
 
-      // 5. Animate Gauri NPC, Friend Buddies (Divya, Yuri, Michael, JJ), & Remote Friends
+      // 5. Animate Gauri NPC, Friend Buddies, Roaming Cat, & Remote Friends
+      if (this.dockCat) {
+        const nowMs = performance.now();
+        const cx = this.dockCat.position.x;
+        const cz = this.dockCat.position.z;
+        const cdx = this.catRoam.targetX - cx;
+        const cdz = this.catRoam.targetZ - cz;
+        const cdist = Math.hypot(cdx, cdz);
+        if (cdist < 0.35) {
+          if (nowMs > this.catRoam.waitUntil) {
+            for (let tries = 0; tries < 25; tries++) {
+              const rx = 5 + Math.random() * 36;
+              const rz = 5 + Math.random() * 24;
+              if (this.isWalkable(rx, rz)) {
+                this.catRoam.targetX = rx;
+                this.catRoam.targetZ = rz;
+                this.catRoam.waitUntil = nowMs + 2600 + Math.random() * 3200;
+                break;
+              }
+            }
+          }
+        } else {
+          const cStep = Math.min(cdist, dt * 1.35);
+          const nx = cx + (cdx / cdist) * cStep;
+          const nz = cz + (cdz / cdist) * cStep;
+          if (this.isWalkable(nx, nz)) {
+            this.dockCat.position.set(nx, 0.14 + Math.abs(Math.sin(elapsed * 8)) * 0.04, nz);
+            this.dockCat.rotation.y = Math.atan2(-cdz, cdx);
+          } else {
+            this.catRoam.waitUntil = 0;
+          }
+        }
+      }
+
+      if (this.hoverRing.visible) {
+        this.hoverRing.position.lerp(this.hoverTargetPos, 0.28);
+      }
+
       if (this.gauriNpc && this.gauriNpc.visible) {
         window.VoxelAvatar3D.animateAvatar(this.gauriNpc, 'idle', elapsed);
       }

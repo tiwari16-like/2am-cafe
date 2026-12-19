@@ -45,8 +45,53 @@ window.CAFE_CONFIG = {
     KOI_FPS: 5,
     CAT_FPS: 1.5,
     LANTERN_PULSE_MS: 1800,
-    BUBBLE_DURATION_MS: 4500
+    BUBBLE_DURATION_MS: 9000
   },
+
+  BRANCHES: [
+    'CSE',
+    'IT',
+    'AI / ML',
+    'Data Science',
+    'ECE',
+    'EE',
+    'ME',
+    'Civil',
+    'Other'
+  ],
+
+  MODES: [
+    { id: 'Studying', label: 'Studying 📚', emoji: '📚' },
+    { id: 'Coding', label: 'Coding 💻', emoji: '💻' },
+    { id: 'Debugging', label: 'Debugging 🐛', emoji: '🐛' },
+    { id: 'Group Study', label: 'Group Study 👥', emoji: '👥' },
+    { id: 'Reading', label: 'Reading 📖', emoji: '📖' },
+    { id: 'Need Help', label: 'Need Help 🙋', emoji: '🙋' },
+    { id: 'Chilling', label: 'Coffee Break ☕', emoji: '☕' }
+  ],
+
+  AFFIRMATIONS: [
+    'You are doing better than you think ✨',
+    'One line of code at a time 💻',
+    'Small progress at 2 A.M. still counts 🌙',
+    'Take a sip of water & unclench your jaw ☕',
+    'Every bug you fix makes you sharper 🔧',
+    'Consistency beats cramming every time 📚',
+    'Proud of you for showing up tonight 🏮',
+    'Breathe in, debug calmly, breathe out 🌸'
+  ],
+
+  MENU_ITEMS: [
+    { id: 'latte', name: 'Latte', category: 'Coffee', price: 1, icon: 'latte' },
+    { id: 'iced-americano', name: 'Iced Americano', category: 'Coffee', price: 1, icon: 'iced-americano' },
+    { id: 'espresso', name: 'Espresso', category: 'Coffee', price: 1, icon: 'espresso' },
+    { id: 'dalgona', name: 'Dalgona Coffee', category: 'Coffee', price: 2, icon: 'dalgona' },
+    { id: 'tiramisu', name: 'Tiramisu', category: 'Dessert', price: 2, icon: 'tiramisu' },
+    { id: 'blueberry-cheesecake', name: 'Blueberry Cheesecake', category: 'Dessert', price: 2, icon: 'blueberry-cheesecake' },
+    { id: 'apple-tart', name: 'Apple Tart', category: 'Dessert', price: 2, icon: 'apple-tart' },
+    { id: 'choco-truffle', name: 'Choco Truffle Cake', category: 'Dessert', price: 3, icon: 'choco-truffle' },
+    { id: 'honey-waffle', name: 'Honey Waffle', category: 'Dessert', price: 2, icon: 'honey-waffle' }
+  ],
 
   PALETTE: {
     INDIGO_DARK: '#0e0c1d',
